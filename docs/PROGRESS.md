@@ -1,15 +1,23 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-05 21:45 IST
+Updated: 2026-12-05 22:40 IST
 
 ## Next up
-1. Wire `courtRoutes` + all-x402 evidence router into `backend/src/app.js` after builder agents finish (orchestrator).
-2. Re-check `backend/.env` every iteration: as soon as OPERATOR_PRIVATE_KEY is set → run §6b wallet setup (Court account, new jurors, funding), then `createTopics.js`, then a real quote→resolve→case run.
+1. Apply reviewer-backend-1 findings (P0-1..4,6 code) → commit.
+2. Integrate builder-runner (P0-5 runner.js) → reviewer → commit.
+3. Integrate builder-frontend (tokens, Home, Hire, Cases/Case detail, Ledger) → reviewer → smoke screenshots → commit.
+4. Re-check `backend/.env` every iteration: as soon as OPERATOR_PRIVATE_KEY is set → run §6b wallet setup (Court account, new jurors, funding), then `createTopics.js`, then a real quote→resolve→case run.
 3. Frontend: design research (docs/design/DESIGN.md) → tokens/components → Home, Hire the Court, Case detail, Court ledger.
 4. P0-5 runner (code), P0-7 deploy prep (render.yaml / vercel.json + HUMAN steps).
 
 ## Done (task — commit hash — evidence link)
 - P0-0 tag `pre-agentic-markets` → f79ee88 already on origin (verified `git ls-remote --tags`).
 - P0-0 `.claude/rules` paths fixed (backend/**, frontend/**, packages/contracts/**); subgraph/MCP rules marked NOT BUILT; AI_USAGE.md created — see git log "chore(p0-0)".
+- P0-6 legacy betting backend removed — 58dcd9d (no seeded balances; /juror/investigate + /demo admin-key only).
+- P0-4 code: all 7 evidence tools behind real x402 routes, dummy path deleted — 17ac32d. `grep -ri dummy backend/src` clean. Testnet run pending keys.
+- LLM provider chain (OpenRouter→Groq→Gemini) — f9cf045. Not yet exercised: no LLM keys.
+- P0-1..P0-3 code: Court signer, HCS ledger/verdict log, x402 /court/resolve, intake, adaptive pricing, createTopics.js, hire-nyaya.js — 2bb6b0e. Verified without keys: 402 challenge from live Blocky402, mirror-node reader on real topics (incl. 3-chunk message), case status on real case 10. On-chain/HCS writes pending keys.
+- Design spec docs/design/DESIGN.md — 9adef7a. P1 research (ENSIP keys, ERC-8004 + Bloxchain Sepolia addresses verified) — c479473.
+- Deploy configs: render.yaml (backend Blueprint), frontend/vercel.json — c479473.
 - Local Postgres: brew `postgresql@14` started, db `nyaya`, `DATABASE_URL` written to backend/.env.
 
 ## In progress / partial
@@ -17,6 +25,13 @@ Updated: 2026-12-05 21:45 IST
 
 ## Decisions (decision — why)
 - Local Postgres via Homebrew postgresql@14 instead of Docker — Docker daemon not running; brew service already installed.
+- GROQ_MODEL default `openai/gpt-oss-120b`, GEMINI_MODEL default `gemini-3.8-flash`, OPENROUTER_MODEL `nvidia/nemotron-3.5-lightning:free` — current free-tier models per provider docs (checked 2026-12-05).
+- /court/resolve uses x402 library classes but verifies+settles BEFORE the handler (stock middleware settles after) — so the Court never spends the bounty on openCase without being paid.
+- Court case types limited to rocket-launch, flight-delay, github-stars — exactly what the public resolution checker can re-check. On-chain question ends with ` [params:<json>]` so anyone can re-run the checker from chain alone.
+- Evidence prices per call: launch 0.005, flight 0.008, weather 0.003, repo-stars 0.003, repo-activity 0.005, news 0.01 HBAR; payTo = operator account (the gateway operator), separate from the Court.
+- Short schedule defaults: commit window 360 s, resolution delay 240 s (~10 min per case).
+- Third-party design screenshots kept local only (gitignored) — not ours to redistribute.
+- Playwright MCP switched to bundled Chromium (`--browser chromium`) — Google Chrome isn't installed.
 - Build Court/ledger/x402/runner code now even though keys are missing — so it runs the moment keys land; nothing is faked, all paths throw clear "missing COURT_PRIVATE_KEY"-style errors.
 
 ## Wallet / operator audit (§6b.1)
