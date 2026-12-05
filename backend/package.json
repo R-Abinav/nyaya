@@ -24,6 +24,7 @@
   },
   "homepage": "https://github.com/R-Abinav/nyaya#readme",
   "dependencies": {
+    "@hashgraph/sdk": "^2.81.0",
     "@prisma/client": "^6.19.3",
     "@x402/core": "^2.25.0",
     "@x402/express": "^2.25.0",

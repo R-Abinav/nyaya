@@ -188,3 +188,95 @@ model Settlement {
   settledAt       DateTime   @default(now())
   prediction      Prediction @relation(fields: [predictionId], references: [id], onDelete: Cascade)
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Nyaya Court (Agentic Markets). Chain + HCS are the source of truth; these tables are a cache and the
+// runner's restart-safe working state.
+// ---------------------------------------------------------------------------------------------------------
+
+enum CourtQuoteStatus {
+  OPEN
+  PAYING
+  USED
+}
+
+model CourtQuote {
+  id               String           @id @default(cuid())
+  question         String
+  caseType         String
+  normalized       String
+  params           Json
+  resolutionSource String
+  commitDeadline   DateTime
+  resolutionTime   DateTime
+  feeTinybar       BigInt
+  bountyTinybar    BigInt
+  marginTinybar    BigInt
+  pricingMode      String
+  llmProvider      String?
+  llmModel         String?
+  status           CourtQuoteStatus @default(OPEN)
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdAt        DateTime         @default(now())
+  courtCase        CourtCase?
+
+  @@index([status, expiresAt])
+}
+
+model CourtLedgerEntry {
+  id                 String   @id @default(cuid())
+  topicId            String
+  sequenceNumber     BigInt
+  consensusTimestamp String
+  type               String // 'revenue' | 'cost'
+  kind               String? // 'bounty' | 'evidence' | 'inference' (costs only)
+  caseId             String?
+  amountTinybar      BigInt
+  txId               String?
+  payer              String?
+  juror              String?
+  tool               String?
+  provider           String?
+  model              String?
+  createdAt          DateTime @default(now())
+
+  @@unique([topicId, sequenceNumber])
+  @@index([caseId])
+}
+
+model CourtCase {
+  id             String     @id @default(cuid())
+  caseId         String?    @unique // on-chain NyayaResolver case id (uint256, as a decimal string)
+  quoteId        String     @unique
+  quote          CourtQuote @relation(fields: [quoteId], references: [id])
+  question       String // the exact on-chain question string (ends with " [params:<json>]")
+  caseType       String
+  params         Json
+  payer          String
+  paymentTxId    String
+  paymentTinybar BigInt
+  bountyTinybar  BigInt
+  openTx         String?
+  status         String     @default("paid") // paid | open_failed | opened | investigating | committed | revealed | outcome | settled | cancelled
+  revenueSeq     BigInt?
+  bountySeq      BigInt?
+  ledgerErrors   Json?
+  lastError      String?
+  // Per-step state the runner owns (investigate / commit / reveal / outcome / settle / relay).
+  steps          Json?
+  commitDeadline DateTime
+  resolutionTime DateTime
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([status])
+}
+
+model RunnerState {
+  id            String    @id @default("singleton")
+  lastScanBlock BigInt    @default(0)
+  lastTickAt    DateTime?
+  data          Json?
+  updatedAt     DateTime  @updatedAt
+}
