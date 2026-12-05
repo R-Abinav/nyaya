@@ -74,6 +74,17 @@ cd frontend && npm install && npm run dev
 ```
 Check `package.json` scripts if these differ. Use what's there, and update this section if you change them.
 
+## LLMs: free tiers only
+
+Abinav provides three free keys in `backend/.env`: `OPENROUTER_API_KEY` (already used; NVIDIA Nemotron `:free` models), `GEMINI_API_KEY` (Google AI Studio) and `GROQ_API_KEY` (Groq, OpenAI-compatible API). **Use only free models. Never switch to a paid model or add a paid provider.**
+
+- Refactor `backend/src/services/llmService.js` into one `complete()` call with a **provider fallback chain**: OpenRouter (Nemotron free) → Groq → Gemini. Move on to the next provider on HTTP 429/5xx or a timeout, with small exponential backoff. Keep the existing `OPENROUTER_MODEL`, and add `GROQ_MODEL` / `GEMINI_MODEL` env vars (pick current free models after checking each provider's model list; write the choice in PROGRESS.md Decisions).
+- **Record which provider and model actually answered** in each juror's reasoning trail and in the Court's quote log. Show it in the UI (e.g. "decided with nemotron via OpenRouter"). Jurors still differ by prompt and strategy, but be honest when a fallback model answered.
+- Court intake (normalising and screening questions) should use the fastest free option first (Groq), since it sits in the request path.
+- Free-tier rate limits are real: cache identical prompts, keep prompts short, and space out juror calls. If every provider is rate-limited, the juror **declines to rule** (an existing, designed outcome), and the reason is logged. Never fake a response.
+- Inference cost on the Court ledger is **0, labelled "free tier"**. Never invent a cost.
+- Claude Code may read `backend/.env` to see which keys and settings exist. **Never print, log, echo or commit key values**, and never copy them into other files. Add new variable names (with empty values) to `.env.example`.
+
 ## Dependencies
 
 Pre-approved for this event: `@hashgraph/sdk` (HCS topics + messages), `@bloxchain/sdk`, `@bloxchain/contracts`. Anything else: prefer what's already installed. If it's genuinely needed, add it and note why in the commit message.
