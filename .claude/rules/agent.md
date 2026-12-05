@@ -1,7 +1,6 @@
 ---
 paths:
-  - "packages/agent/**"
-  - "packages/evidence-gateway/**"
+  - "backend/**"
 ---
 
 # Juror agent and Evidence Gateway rules

@@ -6,6 +6,8 @@ paths:
 
 # Subgraph and MCP rules
 
+> **NOT BUILT.** There is no subgraph and no MCP server package in this repo. These rules are kept only as reference in case P2 (MCP tool for `nyaya.resolve`) is built under `backend/`.
+
 ## Subgraph
 - Mappings are AssemblyScript, not TypeScript. It looks similar and is not. No closures, no `any`, no spread, explicit types everywhere, use the generated types from `graph codegen`.
 - Index the Sepolia anchor contract. Never attempt to index Hedera; it is not supported and that is why the anchor exists.
