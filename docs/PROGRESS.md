@@ -1,17 +1,17 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-05 22:55 IST
+Updated: 2026-12-06 03:50 IST
 
 ## Next up
-(iteration 7, started 22:50 IST Dec 5 — keys still EMPTY in backend/.env)
-Running in parallel (uncommitted until integrated):
-- builder-runner: P0-5 runner (backend/src/services/runner/**, runFullCase.js refactor, /health in app.js, server.js).
-- builder-frontend: finishing UI revamp from the uncommitted token/lib work (frontend/**): Home, Hire the Court, Cases/Case detail, Ledger; demo trigger out of nav.
-- builder-fleet: P1-1 code + §6b juror identities from backend/src/config/fleet.json, services/fleet/**, scripts/fleet.js, routes/fleetRoutes.js.
-- reviewer-backend DONE (1 blocker: verdict parser maps 'not met'→Yes / 'undetermined'→No; 8 should-fix). builder-review-fixes applying #1-#15 in jurorAgent/llmService/court/**/courtRoutes/hire-nyaya.
-- DEFERRED until runner lands (file overlap): `@unique` on CourtCase.paymentTxId (prisma), CORS limited to FRONTEND_ORIGIN (app.js).
-- builder-bloxchain: P1-2 scripts in packages/contracts/script/bloxchain/**, docs/BLOXCHAIN.md.
-Then: apply review fixes (court/**) → reviewer on each builder diff → commit+push each → full E2E pass #1 → P1-2 Bloxchain code.
-If a run ends mid-way: check `git status`; uncommitted files in those areas are the builders' partial work. Build-check, then review and commit them.
+(iteration 34, started 03:43 IST Dec 6 — keys STILL EMPTY in backend/.env; checkpoint 1 passed without keys)
+Found ~8k lines of uncommitted builder work from iteration 7 (runner, fleet, UI revamp, review fixes, bloxConfig.ts). It builds (backend modules load, frontend tsc + vite build clean). Plan:
+1. Fresh reviewers DONE (04:00 IST). Backend: 3 blockers (LL2 status name-vs-abbrev → failed launch = 'scrubbed'; juror trail/ruling readable via /juror/reasoning before commit deadline; Sepolia relay rebroadcasts reverting txs while nyaya.eth expired) + 6 should-fix. Frontend: 1 blocker (ledger UI counts juror-paid evidence as Court cost; ignores gas/paidBy/excludes) + 6 should-fix.
+   Builders running (disjoint files): fix-backend (runner/**, jurorAgent, jurors.js, intake, routes/juror.js, server.js), fleet (fleet/index.js, scripts/fleet.js, routes/fleetRoutes.js, routes/index.js), fix-frontend (frontend/src/**), bloxchain (packages/contracts/script/bloxchain/**, docs/BLOXCHAIN.md), docs (README.md, AI_USAGE.md).
+   Then: second review pass on fixes → commit by area → push.
+2. Wired /hire and /ledger routes in App.tsx (pages existed but were unrouted). Added CORS limited to FRONTEND_ORIGIN in app.js (was missing; browser calls to :3000 were blocked).
+3. Finish missing P1-1 pieces: backend/scripts/fleet.js (spawn/retire/ens-recover CLI) + fleet API route; P1-2 Bloxchain scripts beyond bloxConfig.ts.
+4. Full E2E pass #1 (fresh e2e-tester) against local backend+frontend, real chain reads.
+5. README before/after, DEMO-RUNBOOK draft, STATUS.md.
+If a run ends mid-way: `git status`; uncommitted files are review-pending work — build-check, review, commit.
 
 ## Done (task — commit hash — evidence link)
 - P0-0 tag `pre-agentic-markets` → f79ee88 already on origin (verified `git ls-remote --tags`).

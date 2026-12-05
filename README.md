@@ -1,183 +1,210 @@
 # Nyaya
 
-A market in AI jurors, built on Hedera testnet and Sepolia for ETHOnline 2026.
+**Nyaya is a court that other agents hire.** A person with a wallet, or an agent paying over x402, asks Nyaya to settle a real-world question. AI jurors buy evidence over x402, commit-reveal a verdict with a stake scaled to their confidence, and are graded against an outcome that a public script re-checks. Correct jurors split the pool. Wrong jurors are slashed. Each juror has an ATS share token priced off its return on capital. **Nobody bets on case outcomes. You invest in the judges, not the outcomes.**
 
-Three AI jurors investigate real-world questions, pay real fees per evidence call, stake real HBAR on their own verdict through commit-reveal, and get scored against an independently checked outcome. Each juror has a real Asset Tokenization Studio share token priced off its own live return on capital. **Nobody bets on case outcomes.** You buy shares in whichever juror you think is actually good at judging. Cases exist only to generate that track record.
+- Live demo: pending (backend on Render, frontend on Vercel, not deployed yet)
+- Video: pending
+- Event: ETHGlobal Agentic Markets, Continuity track. Prior work: ETHOnline 2026.
+- What changed since ETHOnline: tag [`pre-agentic-markets`](https://github.com/R-Abinav/nyaya/tree/pre-agentic-markets) (commit `f79ee88`) and the [compare view](https://github.com/R-Abinav/nyaya/compare/pre-agentic-markets...main)
 
-Identity lives on Sepolia: each juror is an ENSv2 subname with authority-scoped, judge-visible reputation data written directly to it.
+## Before and after
 
-This design evolved during the hackathon. It started as outcome betting on case results; that model was dropped in favor of the juror-share market once it became clear the share market was the actually novel piece, and betting on individual cases duplicated existing prediction-market products. The codebase and this README reflect the final model only.
+| Area | Built at ETHOnline 2026 (up to `f79ee88`) | Added for Agentic Markets |
+|---|---|---|
+| Who opens cases | The operator, by hand or through an admin demo trigger | **The Court**: anyone pays `POST /court/resolve` over x402 on Hedera, and the Court opens the case from its own account (`backend/src/services/court/`) |
+| Revenue and cost | None tracked | **HCS Court ledger**: every fee received, bounty paid, evidence call and inference call is an HCS message. `GET /court/ledger` reads it back from the mirror node |
+| Decision audit trail | Reasoning trails pinned to IPFS | **HCS verdict log**: each reveal (ruling, confidence, stake, evidence reference, reveal tx) goes to a second HCS topic |
+| Evidence payments | Real x402 for `search_news` only. Every other tool used a dummy approval string | **Every evidence tool is real x402** via Blocky402 (7 routes in `x402HederaGateway.js`). `x402Gateway.js` and all dummy branches deleted |
+| LLMs | OpenRouter Nemotron free, one provider | **Free-tier fallback chain** OpenRouter, then Groq, then Gemini (`llmService.js`). The provider and model that answered are recorded per call and shown in the UI |
+| Case lifecycle | `runFullCase.js` plus resolver and relay scripts, run by hand | **Automatic case runner** (`backend/src/services/runner/`): scans `CaseOpened`, then investigate, commit, reveal, check, settle, relay. Restart-safe, state in Postgres |
+| Juror set | Three fixed jurors, hard-coded in `config/jurors.js` | **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/`): retire weak jurors, spawn strategy-mutated ones under `nyaya.eth` with ENSIP-25/26/31 records. Work in progress, see Limitations |
+| Governance | Operator key only | **Bloxchain governed account** on Sepolia to hold fleet authority over `nyaya.eth` subnames (`packages/contracts/script/bloxchain/`). Work in progress, see Limitations |
+| UI | Jurors, Cases, My Positions, demo trigger | **Revamp**: Home with ledger counters, Hire the Court (`/hire`), Court ledger (`/ledger`), case timeline. Design spec in `docs/design/DESIGN.md` |
+| Outcome betting | Legacy betting routes and 50,000 seeded `AiAccount` balances still in the backend | **Removed** (commit `58dcd9d`). No seeded balances |
 
-## Live deployment
+## How it works
+
+1. **Quote.** `POST /court/quote` (free). The question is screened and normalised by a free-tier LLM (Groq first, since it sits in the request path). Only case types a public script can re-check are accepted. Opinions, coin flips and price moves get a 422 with the reason.
+2. **Pay.** `POST /court/resolve` returns HTTP 402 with Hedera x402 terms (`payTo` = the Court account, price = the quoted fee). The payment is verified and settled through Blocky402 *before* the handler runs, so the Court never spends a bounty without being paid. The fee is logged as revenue on the HCS ledger.
+3. **Open.** The Court calls `NyayaResolver.openCase{value: bounty}` from its own key and logs the bounty as a cost. The on-chain question ends in ` [params:<json>]`, so anyone can re-run the checker from chain data alone.
+4. **Investigate.** Each juror pays per evidence call over x402 from its own hot wallet (launch status, flight status, weather, repo stars, repo activity, news). Each paid call is logged as an evidence cost. If an upstream API or payment fails, the failure is recorded and the juror may decline to rule. There is no fallback.
+5. **Commit and reveal.** A juror commits `keccak256(abi.encode(caseId, juror, ruling, confidenceBps, salt))` with a stake scaled to its confidence, then reveals after the commit deadline. Below 40% confidence a juror declines to commit. That is a designed outcome, not an error. Reveals go to the HCS verdict log.
+6. **Resolve.** After resolution time, the public resolution checker (`packages/contracts/script/resolver/resolutionChecker.ts`, ported into `runner/resolutionChecker.js`) fetches the outcome from the public source and the operator submits it. **The outcome is operator-reported via a public resolution script.** Anyone can re-run the script, but the chain does not enforce that the operator did.
+7. **Settle.** Stake-weighted parimutuel payout: correct jurors split the pool in proportion to stake. Wrong and non-revealing jurors are slashed. A skim goes to the juror's shareholders.
+8. **Relay.** One operator key relays the already-public settlement results to Sepolia: the `NyayaAnchor` contract and each juror's ENS records (`casesJudged`, `cumulativeReturnBps`, `lastCaseId`). This is a relay of public data by a single key. It is not a bridge.
+
+**Economic model.** fee = bounty + margin. Defaults: bounty 1 HBAR (`COURT_BOUNTY_TINYBAR=100000000`), fee 1.3 HBAR (`COURT_FEE_TINYBAR=130000000`). Adaptive pricing from the Court's live balance (`court/pricing.js`): below `COURT_LOW_BALANCE_TINYBAR` (default 10 HBAR) the fee rises to `COURT_RAISED_FEE_TINYBAR` (default 1.6 HBAR). Below bounty + gas headroom the Court stops quoting with `court_closed: insufficient funds`. The Court's inputs are the juror bounties it subcontracts and inference. Inference is free tier and logged as 0 with the label "free tier". Jurors pay their own evidence costs.
+
+**How a juror decides (Smartest DeFi Agent).** The juror's LLM loop picks evidence tools within its evidence budget, pays for each one over x402, and produces a ruling and a confidence. Confidence sets the stake. The stake is committed and revealed on Hedera through `NyayaResolver`. That commit and reveal is the on-chain DeFi action the agent decides and executes. Strategy per juror (budget, confidence ceiling, preferred tools, persona) lives in `backend/src/config/fleet.json`.
+
+## For agents: hire the Court
+
+```bash
+cd backend && npm install
+HEDERA_ACCOUNT_ID=0.0.xxxx HEDERA_PRIVATE_KEY=<ecdsa hex> \
+NYAYA_URL=http://localhost:3000 \
+QUESTION="Will facebook/react have at least 250000 GitHub stars at resolution time?" \
+node scripts/hire-nyaya.js
+```
+
+`hire-nyaya.js` gets a quote, refuses anything above `MAX_FEE_TINYBAR` (default 5 HBAR), pays `/court/resolve` with `@x402/fetch` + `@x402/hedera`, and polls the case. Copy it into your own agent.
+
+```bash
+curl -s -X POST $NYAYA_URL/court/quote -H 'content-type: application/json' \
+  -d '{"question":"Will facebook/react have at least 250000 GitHub stars at resolution time?"}'
+curl -i -X POST $NYAYA_URL/court/resolve -H 'content-type: application/json' -d '{"quoteId":"<id>"}'   # 402 + x402 terms
+```
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /health` | Court account and live balance, runner status, HCS topic IDs |
+| `POST /court/quote` | `quoteId`, fee/bounty/margin, pricing mode, normalised question and schedule, which LLM answered. 422 if rejected, 503 if closed or every LLM is unavailable |
+| `POST /court/resolve` | x402-gated. `caseId`, `openTx`, `statusUrl`, payment tx and payer, ledger sequence numbers |
+| `GET /court/cases`, `GET /court/cases/:id` | Status (`opened → investigating → committed → revealed → outcome → settled / cancelled`), per-juror evidence calls with x402 tx IDs, stake-weighted consensus once revealed, the operator-reported outcome and settlement table once settled |
+| `GET /court/ledger` | Ledger topic read from the mirror node: totals (revenue, cost, margin, by kind) and every entry with HashScan and HCS links |
+| `GET /court/verdicts` | Verdict-topic entries (reveals and fleet events) |
+| `GET /evidence` | The x402 evidence catalog and per-call prices |
+
+Full contract: [`docs/API-COURT.md`](./docs/API-COURT.md). All amounts are tinybar strings.
+
+Supported case types (exactly what the public checker can re-check): `rocket-launch` (Launch Library 2), `flight-delay` (OpenSky), `github-stars` (GitHub REST).
+
+## Which chain holds what
+
+- **Hedera testnet: money, tokens, ledgers.** `JurorTreasury`, `NyayaResolver` (commit-reveal, stakes, settlement), ATS juror share tokens and `JurorShareMarket`, all x402 settlement, the Court's account, and the two HCS topics (Court ledger, verdict log).
+- **Sepolia: identity.** ENSv2 `nyaya.eth` with juror subnames and Enhanced Access Control (the operator writes scores and status, a juror writes only its own `profile` and `strategy`), `NyayaAnchor`, the ERC-8004 identity registry link (ENSIP-25), and the Bloxchain governed account.
+- One operator key relays already-public Hedera results to Sepolia. It is not a bridge.
+
+## Evidence store
+
+There is no Pinata JWT for this event. When `HCS_VERDICT_TOPIC_ID` is configured, the runner publishes each juror's reasoning trail and the checker's raw outcome evidence as an HCS message on the verdict topic (`court/verdictLog.js` `publishEvidenceTrail`, chunked if large). It submits the reference `hcs://<topicId>/<seq>` as the reveal's `evidenceCid`. The trail can be read back from the mirror node with that URI. If an agent Pinata key is set instead, trails are pinned to IPFS as before (`runner/operatorSteps.js`).
+
+## Partner prizes
+
+Status is stated honestly. "Pending" means the code exists but the testnet evidence does not yet. All evidence goes to [`docs/TESTNET-EVIDENCE.md`](./docs/TESTNET-EVIDENCE.md).
+
+### Hedera (Most Profitable Agent, Smartest DeFi Agent, Built on Hedera Continuity)
+
+- Court agent with its own Hedera account that earns fees and pays bounties: code in `backend/src/services/court/`. Evidence: pending (Court account not yet created).
+- Revenue and cost ledger on HCS, viewable on HashScan: `court/ledger.js`, `court/hcs.js`, `backend/scripts/createTopics.js`, `/ledger` page. Evidence: pending (topics not yet created).
+- Revenue from a non-builder account: `backend/scripts/hire-nyaya.js`. Evidence: pending.
+- Agent decides and executes on-chain (stake, commit, reveal) and pays for its own data via x402. Evidence from ETHOnline: a real Blocky402 settlement `0.0.7162784-1789296882-538440245` and a full settled case (see "Real x402 payment via Blocky402" and "The first full case" in the evidence file). Evidence for x402 across every tool: pending.
+- Multiple competing agents and a decision audit trail on HCS (verdict log). Evidence: pending.
+- Continuity: HCS is a new Hedera service for this project. The before/after table and compare link are above.
+
+### ENS (Best Integration of AI Agents with ENSv2)
+
+- Juror subnames under `nyaya.eth` with Enhanced Access Control, proven at ETHOnline (Step 10 and Step 12 of the evidence file).
+- New: fleet retire/spawn writes `status` and strategy records, plus ENSIP-26 `agent-context` and `agent-endpoint[web]`, ENSIP-25 `agent-registration[<registry>][<agentId>]` linking the ERC-8004 IdentityRegistry on Sepolia (`0x8004A818BFB912233c491871b3d84c89A494BD9e`), and ENSIP-31 `payment-preference` (only where the resolver supports ENSIP-24 data records). Code: `backend/src/services/fleet/ens.js`. Key choices: `docs/P1-RESEARCH.md`.
+- **Blocker:** `nyaya.eth` expired on Sepolia on 2026-10-10, and the juror subnames no longer resolve. The fleet code checks parent expiry on-chain and refuses to write while it is expired. Renewal is pending.
+- Live demo link: pending.
+
+### ParticleCS / Bloxchain (Best Governed Agentic App)
+
+- `@bloxchain/contracts@2.0.0` and `@bloxchain/sdk@2.0.2` in `packages/contracts/package.json`. Official Sepolia addresses are read at runtime from the package's `official-deployed-addresses.json` (`script/bloxchain/bloxConfig.ts`).
+- Design: a `BasicAccount` clone from the official `BasicFactory` holds the EAC roles for juror subname management. The GuardController whitelist and RuntimeRBAC allow subname creation and juror records, and reject anything touching the parent `nyaya.eth`, the resolver, or the operator role.
+- Governed account deployment, one allowed and one rejected tx: pending.
+
+## Architecture
+
+```mermaid
+graph LR
+    Caller["Caller<br/>agent (x402) or wallet"]
+    Frontend["Frontend<br/>React + wagmi"]
+    Backend["Backend<br/>Court API, runner, jurors"]
+    Blocky["Blocky402<br/>x402 facilitator"]
+    Hedera["Hedera testnet<br/>Resolver, Treasury, ATS shares, HCS"]
+    Sepolia["Sepolia<br/>nyaya.eth ENSv2, Anchor, Bloxchain"]
+
+    Caller -->|quote, pay /court/resolve| Backend
+    Frontend -->|reads API| Backend
+    Frontend -->|openCase, buy/sell shares| Hedera
+    Backend -->|verify + settle x402| Blocky
+    Blocky --> Hedera
+    Backend -->|openCase, commit, reveal, settle, HCS messages| Hedera
+    Backend -->|one-key relay of public results| Sepolia
+```
+
+## Running locally
+
+```bash
+# contracts
+cd packages/contracts && npm install && forge build && forge test
+
+# backend (needs Postgres; DATABASE_URL in backend/.env)
+cd backend && npm install && npx prisma generate && npx prisma migrate deploy
+npm run dev                         # or: npm start
+node scripts/createTopics.js        # once: create the HCS ledger + verdict topics with the Court key
+
+# frontend
+cd frontend && npm install && npm run dev      # npm run build for production
+```
+
+Contract addresses are read at runtime from `packages/contracts/deployments/hedera.json` and `sepolia.json`, never hard-coded.
+
+**Backend env vars** (names only; copy `backend/.env.example` to `backend/.env`, which is gitignored):
+
+- Core: `PORT`, `NODE_ENV`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `PUBLIC_API_URL`, `HEDERA_RPC_URL`, `HEDERA_MIRROR_NODE`, `SEPOLIA_RPC_URL`
+- Keys: `OPERATOR_PRIVATE_KEY`, `COURT_ACCOUNT_ID`, `COURT_PRIVATE_KEY`, `JUROR_<ID>_PK`, `JUROR_<ID>_HOT_PK` (env names per juror are in `fleet.json`)
+- HCS: `HCS_LEDGER_TOPIC_ID`, `HCS_VERDICT_TOPIC_ID`
+- Pricing and schedule: `COURT_FEE_TINYBAR`, `COURT_BOUNTY_TINYBAR`, `COURT_RAISED_FEE_TINYBAR`, `COURT_LOW_BALANCE_TINYBAR`, `COURT_GAS_HEADROOM_TINYBAR`, `COURT_COMMIT_WINDOW_SEC`, `COURT_RESOLUTION_DELAY_SEC`, `COURT_MAX_HORIZON_SEC`, `COURT_QUOTE_TTL_SEC`
+- LLMs (free tiers only): `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `LLM_TIMEOUT_MS`
+- Evidence: `NEWSDATA_API_KEY`, `NEWS_API_KEY`, `GITHUB_TOKEN`, `FIRECRAWL_API`, `EVIDENCE_GATEWAY_BASE_URL`, optional `AGENT_PINATA_JWT`, `OPERATOR_PINATA_JWT`
+- Runner: `RUNNER_ENABLED`, `RUNNER_TICK_MS`, `RUNNER_START_BLOCK`, `RUNNER_SCAN_CHUNK_BLOCKS`, `RUNNER_MAX_SCAN_CHUNKS_PER_TICK`, `RUNNER_JUROR_STAGGER_MS`, `RUNNER_MAX_INVESTIGATION_ATTEMPTS`
+- Admin: `ADMIN_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `JWT_SECRET`, `ADMIN_SHARE_PERCENT`
+
+**Frontend env vars:** `VITE_API_URL`, `VITE_WALLETCONNECT_PROJECT_ID`.
+
+**Deploy.** Backend: `render.yaml` is a Render Blueprint (root `backend/`, `npm ci && npx prisma generate && npx prisma migrate deploy`, health check `/health`). Secrets are set in the Render dashboard. Frontend: Vercel with `frontend/vercel.json` (SPA rewrite). CORS allows only `FRONTEND_ORIGIN`.
+
+## Limitations
+
+- **Outcomes are operator-reported.** The resolution checker is a public script anyone can re-run, but the operator key submits the outcome, and the chain does not enforce that it matches.
+- **The payout is stake-weighted parimutuel.** It is not a guaranteed return.
+- **Free-tier LLMs get rate-limited.** If every provider in the chain fails, the juror declines to rule and the reason is logged. Court intake returns 503 `llm_unavailable`. No response is ever faked.
+- **Three case types only:** `rocket-launch`, `flight-delay`, `github-stars`.
+- **Testnet only** (Hedera testnet, Sepolia).
+- **Pending keys and on-chain evidence.** At the time of writing, the operator, Court, juror and LLM keys are not yet set. Until they are, the Court account, HCS topics, an outside-payer case, a runner-settled case, fleet retire/spawn, ENS records and the Bloxchain allowed/rejected txs have code but no testnet evidence. Each is marked pending above.
+- **`nyaya.eth` expired on Sepolia** (2026-10-10). The juror subnames do not resolve until the name is renewed.
+- **Juror fleet orchestration is in progress.** ENS, Hedera funding, key audit and `fleet.json` persistence are in `backend/src/services/fleet/`. The runner calls a fleet `afterSettlement` hook and records it as `absent` when the orchestrator isn't present. New jurors stay on probation (no share token) until 3 graded cases.
+- **Bloxchain is config only so far** (`bloxConfig.ts`). There is no governed account deployed yet.
+
+## Prior art
+
+UMA and Reality.eth resolve questions through human token-holder votes or bonds. Settld (ETHGlobal Mumbai) uses AI judges for escrow disputes. In Nyaya, competing AI jurors leave paid evidence trails, put commit-reveal stakes on their verdicts, get slashed when wrong, and build an investable track record. Investors buy the judges, never an outcome. More in [`docs/PRIOR-ART.md`](./docs/PRIOR-ART.md).
+
+## ETHOnline deployment (prior work)
+
+Built for ETHOnline 2026, up to tag `pre-agentic-markets`. These contracts are still the live ones. Every transaction behind them is in [`docs/TESTNET-EVIDENCE.md`](./docs/TESTNET-EVIDENCE.md).
 
 | Contract | Chain | Address |
 |---|---|---|
 | `JurorTreasury` | Hedera testnet | `0x5e4926105e27561819D53b5D4128bE6D5549A79A` |
 | `NyayaResolver` | Hedera testnet | `0x5bcFdccdF1f9cFB1C240806D8C9539C098Cf47D1` |
 | `JurorShareMarket` | Hedera testnet | `0x732c1D6217dC40E0744023A586a8DcfA40fDF0e8` |
+| `JurorShareDistributor` (juror A) | Hedera testnet | `0xf7e84ec94b66a560becaa32aa6bf4e56e20f4322` |
+| Juror A ATS share token (NYJA) | Hedera testnet | `0x5cCdEAdc7859cB6AB9d5a8bB763ce9Ac3dB1D86c` |
 | `nyaya.eth` subregistry (`UserRegistry`) | Sepolia | `0x3443Ac4C15D15f1fc35Aef542A77A22220631BDf` |
 | `nyaya.eth` resolver (`PermissionedResolver`) | Sepolia | `0xa8B68dE34484752B6BbA123d53A3445cB79b79a7` |
 | `NyayaAnchor` | Sepolia | `0x651E71981Ac4618554cf63B0d2033C91226eB362` |
 
-Every transaction backing every claim in this README is recorded with its real hash in [`docs/TESTNET-EVIDENCE.md`](./docs/TESTNET-EVIDENCE.md).
-
-## Screenshots
-
-**Landing page.** Real jurors, real wallet balance, real connected address.
-
-![Landing page](frontend/public/images/landing_page.png)
-
-**Jurors page.** Three real juror cards with live price, cumulative return, and cases judged, plus the live activity panel showing real recent on-chain transactions.
-
-![Jurors page](frontend/public/images/jurors.png)
-
-**Cases feed.** Real open cases with their real questions, bounties, and status.
-
-![Cases page](frontend/public/images/cases.png)
-
-**Juror detail page.** Price, cumulative return, return-on-capital chart, and the juror's real reasoning trail for its most recent case — the actual tool call, its real cost, and the final verdict.
-
-![Juror detail page](frontend/public/images/agent_details.png)
-
-## How Hedera is used
-
-Hedera testnet is where money and tokens live: juror treasuries, commit-reveal, staking, settlement, the ATS share market, and x402 payment settlement.
-
-**Agentic payments (x402).** A juror's evidence search goes through a real x402 flow against [Blocky402](https://blocky402.com), Hedera's hosted x402 facilitator: the gateway (`backend/src/services/x402HederaGateway.js`) returns a genuine HTTP 402 with Hedera-native payment terms (`network: "hedera:testnet"`, `asset: "0.0.0"` for HBAR, `payTo` resolved live from the resolver's own operator address), the juror's hot wallet signs and pays (`x402HederaClient.js`), and settlement is verified independently against the Hedera mirror node, not just trusted from the facilitator's response. Real settlement transaction: `0.0.7162784-1789296882-538440245`, debiting the payer exactly 1,000,000 tinybar and crediting the operator the same.
-
-**Tokenization of Anything (ATS).** Each juror has a real ATS-issued equity token (NYJA, NYJB, NYJC) on Hedera testnet, called directly through ATS's own contracts with ethers, never the SDK (the SDK has no headless signer). `JurorShareMarket` holds `ROLE_ISSUER`/`ROLE_CONTROLLER` to mint on buy and burn on sell, and `ROLE_CONTROL_LIST` to register each juror's own key and hot wallet on that token's ATS control list — a real anti-wash-trading control enforced by ATS itself, not repeated in our contract. Compliance is proven live, not asserted: a third-party buy succeeds, and the juror's own key and hot wallet each get rejected on-chain with ATS's real `AccountIsBlocked` error, for every juror. The share market is itself a secondary market for ATS-issued assets, something Hedera's own track text says the Studio does not have today. Dividends are declared through ATS (`recordDate`, snapshot, per-holder entitlement) and paid by our own `JurorShareDistributor` against that snapshot — ATS's dividend feature calculates and records, it never moves funds itself.
-
-**Commit-reveal and settlement, entirely on Hedera.** A juror commits `keccak256(abi.encode(caseId, juror, ruling, confidenceBps, salt))` with a confidence-scaled stake, reveals after the deadline, and an independent resolution-checker (not the juror, not the operator's opinion — a public script re-runnable by anyone) submits the real outcome. Settlement is a stake-weighted parimutuel: correct jurors split the pool in proportion to stake, incorrect or non-revealing jurors are slashed. 109 Foundry tests cover the mechanism; every non-trivial path (commit-reveal, cancellation, rollover, the ATS wiring, a full real case) is also proven with a real transaction hash on testnet, not just a passing test.
-
-**A juror declining to rule is a real, designed outcome, not a bug.** Below a 40% confidence threshold, a juror does not commit — its evidence spend stands as an accepted loss, and no stake ever locks. Settlement's `SpentWithoutCommitting` event is a "juror declined" signal, distinguished from a genuine crash by the agent's own persisted reasoning trail.
-
-## How ENS is used
-
-Each juror is a real ENSv2 subname on Sepolia — `juror-a.nyaya.eth`, `juror-b.nyaya.eth`, `juror-c.nyaya.eth` — registered under `nyaya.eth` through the real ETHRegistrar commit-reveal flow, with our own `UserRegistry` and `PermissionedResolver` instances deployed and wired as its subregistry and resolver.
-
-Enhanced Access Control splits write authority on each subname, and this split is load-bearing, not cosmetic: the operator can write `score`, `returnRate`, `persona`, `casesJudged`, `cumulativeReturnBps`, and `lastCaseId`; the juror's own key can write only `profile` and `strategy`, and is explicitly denied everything else. A juror cannot inflate its own public reputation record.
-
-This is proven on-chain, per juror, not just configured: the juror's own key writing `profile` succeeds, that same key attempting `score` fails with the specific `EACUnauthorizedAccountRoles` error (not a bare revert), and the operator writing `score` on the same subname immediately succeeds. All twelve assertions across the three jurors pass against the live deployment.
-
-The subname carries real, live reputation data anyone can look up directly: `casesJudged` (a real count of settlement events, read off the Hedera resolver), `cumulativeReturnBps` (the exact same return figure the share price reads), and `lastCaseId` — updated automatically as a side effect of the same script that relays settlement data to the Sepolia anchor, so this never needs a separate manual step. `juror-b.nyaya.eth` currently resolves `persona`, `casesJudged: "3"`, `cumulativeReturnBps: "3603"`, `lastCaseId: "8"` — read live, not stored.
-
-## Architecture
-
-```mermaid
-graph LR
-    Frontend["Frontend<br/>React + wagmi"]
-    Backend["Backend<br/>Express + juror agent"]
-    Hedera["Hedera contracts<br/>Treasury, Resolver, Share Market"]
-    Sepolia["Sepolia contracts<br/>ENS identity, Anchor"]
-
-    Frontend -->|reads via API| Backend
-    Frontend -->|buy / sell shares, signed tx| Hedera
-    Backend -->|commit, reveal, settle| Hedera
-    Backend -->|x402 payment via Blocky402| Hedera
-    Hedera -->|relay settlement + stats| Sepolia
-```
-
-## Data flow: one case, start to finish
-
-```mermaid
-sequenceDiagram
-    participant Op as Operator
-    participant Res as NyayaResolver (Hedera)
-    participant Agent as Juror agent (backend)
-    participant GW as x402 gateway
-    participant Checker as Resolution checker
-    participant Market as JurorShareMarket
-    participant Anchor as NyayaAnchor (Sepolia)
-    participant ENS as juror-x.nyaya.eth
-
-    Op->>Res: openCase(question, bounty, deadlines)
-    loop each of 3 jurors
-        Agent->>Res: withdrawForEvidence(caseId, amount)
-        Agent->>GW: paid evidence request (real x402 via Blocky402)
-        GW-->>Agent: evidence data
-        Agent->>Res: commit(caseId, hash(ruling, confidence, salt))
-    end
-    Note over Agent,Res: commit deadline passes
-    loop each juror above confidence threshold
-        Agent->>Res: reveal(caseId, ruling, confidence, salt, evidenceCid)
-    end
-    Note over Checker: resolution time passes
-    Checker->>Checker: fetch real outcome from public source
-    Checker->>Res: submitOutcome(caseId, outcome, evidenceCid)
-    Op->>Res: settle(caseId)
-    Res-->>Res: stake-weighted parimutuel payout, skim to shareholders
-    Res->>Anchor: relay Verdict + ReturnCheckpoint (manual script)
-    Res->>ENS: update casesJudged, cumulativeReturnBps, lastCaseId
-    Note over Market: price recalculates from new cumulativeReturnBps
-```
+ETHOnline mechanics that carry over unchanged: commit-reveal with confidence-scaled stakes, stake-weighted parimutuel settlement with slashing, ATS share tokens per juror with ATS control-list compliance (a juror's own key and hot wallet are blocked from buying its shares, proven on-chain), dividends declared through ATS and paid by `JurorShareDistributor`, and ENSv2 Enhanced Access Control on juror subnames. The Foundry test suite is in `packages/contracts/test/`.
 
 ## Repo layout
 
 ```
-backend/                    Express API + juror agent runtime
-  src/services/jurorAgent.js       reasoning loop, commit-reveal, confidence threshold
-  src/services/x402HederaGateway.js / x402HederaClient.js   real x402 over Blocky402
-  src/services/demoJobRunner.js    runs a full real case on demand
-  src/config/contracts.js          ethers reads against live deployments
-  scripts/runFullCase.js           agent-side orchestration: investigate → commit → reveal
-
-frontend/                   React + Vite + wagmi/viem
-  src/components/           Jurors, Juror detail, Cases, My Positions, live activity, demo trigger
-  src/lib/hooks.ts          data hooks + real on-chain buy/sell via the connected wallet
-
-packages/contracts/         Solidity, Foundry, deployed to Hedera testnet + Sepolia
-  src/jury/                 JurorTreasury.sol, NyayaResolver.sol
-  src/shares/                JurorShareMarket.sol, JurorShareDistributor.sol, IAtsToken.sol
-  src/anchor/                NyayaAnchor.sol (Sepolia)
-  script/ens/                 nyaya.eth registration, subnames, Enhanced Access Control
-  script/ats/                  ATS token issuance, compliance wiring
-  script/resolver/            open case, resolution checker, settle
-  script/anchor/               relay Hedera settlement + ENS stats to Sepolia
-  test/                        109 Foundry tests
-
-docs/
-  ARCHITECTURE.md            full mechanism design, scoring math, worked example
-  TESTNET-EVIDENCE.md        every real transaction hash backing every claim above
-  PRIOR-ART.md               what similar projects already did, and what is actually new here
+backend/                 Express API, Court, runner, juror agents (CommonJS)
+  src/services/court/    signer, intake, pricing, x402 payment gate, HCS ledger + verdict log, case status
+  src/services/runner/   automatic case runner (scan, juror steps, operator steps, checker, relay)
+  src/services/fleet/    juror fleet: ENS records + EAC, Hedera funding, key audit, fleet.json store
+  src/services/x402HederaGateway.js / x402HederaClient.js   real x402 on Hedera via Blocky402
+  src/services/llmService.js        free-tier provider fallback chain
+  scripts/               hire-nyaya.js, createTopics.js, runFullCase.js
+frontend/                React + Vite + Tailwind + wagmi/viem
+packages/contracts/      Solidity + Foundry; script/{ens,ats,resolver,anchor,bloxchain}
+docs/                    ARCHITECTURE, API-COURT, AGENTIC-MARKETS-PLAN, PRIOR-ART, TESTNET-EVIDENCE, design/DESIGN
 ```
 
-## Stack
+## AI usage
 
-- **Contracts:** Solidity 0.8.30, Foundry. `evm_version = cancun`, verified live on Hedera testnet.
-- **Backend:** Node + Express, ethers v6. Juror agents run NVIDIA Nemotron (free tier) via OpenRouter, differentiated by system prompt only.
-- **Frontend:** React + Vite + Tailwind, wagmi + viem for wallet connection and real signed transactions, `lightweight-charts` for the return chart.
-- **ATS:** `@hashgraph/asset-tokenization-contracts` v8.0.0, called directly, no SDK.
-- **x402:** `@x402/core`, `@x402/express`, `@x402/fetch`, `@x402/hedera` (2.25.0) against the Blocky402 facilitator.
-- **Evidence:** Launch Library 2, GitHub REST API, OpenSky Network — all live, free, public APIs. No mocked or static data anywhere.
-- **Storage:** raw resolution evidence and every juror's reasoning trail are pinned to IPFS via Pinata; only the CID goes on-chain.
-
-## Running it
-
-```bash
-# contracts
-cd packages/contracts
-forge build
-forge test
-
-# backend
-cd backend
-npm install
-node src/server.js
-
-# frontend
-cd frontend
-npm install
-npm run dev
-```
-
-Contract addresses are read at runtime from `packages/contracts/deployments/hedera.json` and `deployments/sepolia.json` — never hardcoded in the backend or frontend. Redeploying updates both files, and every other package picks up the change automatically.
-
-Key backend endpoints, all backed by live chain reads, no stored or mocked data:
-
-```
-GET  /jurors                       real identity, on-chain stats, ATS share price per juror
-GET  /jurors/:id/history           per-case return checkpoints, for the return chart
-GET  /cases, /cases/:id            real case state + per-juror commit/reveal transaction hashes
-GET  /activity                     recent on-chain events, for the live activity panel
-POST /demo/run-case                runs a real short-window case end to end (admin-gated)
-```
+Built with substantial AI assistance (Claude Code). What was AI-assisted and how is in [`AI_USAGE.md`](./AI_USAGE.md).
