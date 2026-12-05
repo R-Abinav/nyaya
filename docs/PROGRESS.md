@@ -7,7 +7,9 @@ Running in parallel (uncommitted until integrated):
 - builder-runner: P0-5 runner (backend/src/services/runner/**, runFullCase.js refactor, /health in app.js, server.js).
 - builder-frontend: finishing UI revamp from the uncommitted token/lib work (frontend/**): Home, Hire the Court, Cases/Case detail, Ledger; demo trigger out of nav.
 - builder-fleet: P1-1 code + §6b juror identities from backend/src/config/fleet.json, services/fleet/**, scripts/fleet.js, routes/fleetRoutes.js.
-- reviewer-backend: fresh review of 5868982..8a9a7e7 backend (the previous review's findings were lost when the session ended).
+- reviewer-backend DONE (1 blocker: verdict parser maps 'not met'→Yes / 'undetermined'→No; 8 should-fix). builder-review-fixes applying #1-#15 in jurorAgent/llmService/court/**/courtRoutes/hire-nyaya.
+- DEFERRED until runner lands (file overlap): `@unique` on CourtCase.paymentTxId (prisma), CORS limited to FRONTEND_ORIGIN (app.js).
+- builder-bloxchain: P1-2 scripts in packages/contracts/script/bloxchain/**, docs/BLOXCHAIN.md.
 Then: apply review fixes (court/**) → reviewer on each builder diff → commit+push each → full E2E pass #1 → P1-2 Bloxchain code.
 If a run ends mid-way: check `git status`; uncommitted files in those areas are the builders' partial work. Build-check, then review and commit them.
 
