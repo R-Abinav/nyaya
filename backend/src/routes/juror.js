@@ -1,18 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const jurorController = require('../controllers/jurorController');
+const { requireAdmin } = require('../middleware/adminAuth');
 
 /**
- * POST /juror/investigate
- * Run an investigation with all 3 jurors
- *
- * Body:
- *   - question: Any objectively checkable question
- *
- * The case receives an internal identifier; no case type or source-specific ID
- * is required because all jurors use the generic NewsData.io evidence tool.
+ * POST /juror/investigate (operator only)
+ * Runs all jurors' investigation of an already-open on-chain case (body: { question, caseId? }). Each
+ * evidence call withdraws real HBAR from juror treasuries and pays x402, so this is operator-gated.
+ * Public callers hire the Court through POST /court/quote + POST /court/resolve instead.
  */
-router.post('/investigate', jurorController.investigateWithAllJurors);
+router.post('/investigate', requireAdmin, jurorController.investigateWithAllJurors);
 
 /**
  * GET /juror/info

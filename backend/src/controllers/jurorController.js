@@ -1,4 +1,4 @@
-const { investigateCase, generateCommitment, mapVerdictToRuling, generateSalt, calculateStake, CONFIDENCE_THRESHOLD_BPS } = require('../services/jurorAgent');
+const { Ruling, investigateCase, generateCommitment, mapVerdictToRuling, generateSalt, calculateStake, CONFIDENCE_THRESHOLD_BPS } = require('../services/jurorAgent');
 const { getAllJurorIds, getJuror } = require('../config/jurors');
 const { getTreasuryContract, getResolverContract, getCaseType } = require('../config/contracts');
 const { recordTrail, getTrail, getTrailsForCase } = require('../services/reasoningTrailStore');
@@ -80,7 +80,15 @@ async function investigateWithAllJurors(req, res) {
       // mapping from a multi-option "Chosen Outcome" to binary Yes/No is needed at all right now.
       const ruling = mapVerdictToRuling(investigation.selectedOutcome || investigation.verdict);
       const confidenceBps = Math.round(investigation.bettingFraction * 10000);
-      const declined = confidenceBps < CONFIDENCE_THRESHOLD_BPS;
+      let declineReason = null;
+      if (investigation.declined) {
+        declineReason = investigation.declined.reason;
+      } else if (confidenceBps < CONFIDENCE_THRESHOLD_BPS) {
+        declineReason = `Confidence ${(confidenceBps / 100).toFixed(1)}% is below the ${(CONFIDENCE_THRESHOLD_BPS / 100).toFixed(1)}% commit threshold. Evidence spend stands as an accepted loss; no stake was locked.`;
+      } else if (ruling === Ruling.None) {
+        declineReason = `Ruling "${investigation.selectedOutcome || investigation.verdict}" is not a recognisable Yes/No.`;
+      }
+      const declined = declineReason !== null;
 
       let stake = null;
       let commitment = null;
@@ -102,11 +110,11 @@ async function investigateWithAllJurors(req, res) {
         bettingFraction: investigation.bettingFraction,
         confidenceBps,
         declined,
-        declineReason: declined
-          ? `Confidence ${(confidenceBps / 100).toFixed(1)}% is below the ${(CONFIDENCE_THRESHOLD_BPS / 100).toFixed(1)}% commit threshold. Evidence spend stands as an accepted loss; no stake was locked.`
-          : null,
+        declineReason,
+        llm: investigation.llm,
         stake,
         totalSpent: investigation.totalSpent,
+        totalSpentTinybar: investigation.totalSpentTinybar,
         toolCallCount: investigation.evidenceTrail.toolCalls.length,
         commitment,
         saltStatus,
@@ -116,7 +124,7 @@ async function investigateWithAllJurors(req, res) {
       };
 
       if (declined) {
-        console.log(`[${result.jurorName}] declined to commit for case ${useCaseId}: confidence ${confidenceBps}bps < threshold ${CONFIDENCE_THRESHOLD_BPS}bps. Evidence spend of ${result.totalSpent} HBAR stands as an accepted loss.`);
+        console.log(`[${result.jurorName}] declined to commit for case ${useCaseId}: ${declineReason} Evidence spend of ${result.totalSpentTinybar} tinybar stands as an accepted loss.`);
       }
 
       recordTrail({
@@ -128,6 +136,9 @@ async function investigateWithAllJurors(req, res) {
         confidenceBps,
         bettingFraction: result.bettingFraction,
         totalSpent: result.totalSpent,
+        totalSpentTinybar: result.totalSpentTinybar,
+        llm: investigation.llm,
+        llmTurns: investigation.evidenceTrail.llmTurns,
         toolCalls: investigation.evidenceTrail.toolCalls,
         reasoning: investigation.evidenceTrail.reasoning,
         stopReason: investigation.evidenceTrail.stopReason,
@@ -201,7 +212,7 @@ function getJurorInfo(req, res) {
 
   res.json({
     jurors,
-    description: 'Three NVIDIA Nemotron AI jurors compare available prediction outcomes, choose one outcome each, and select a risk-adjusted betting fraction based on evidence and expected profit.',
+    description: 'Three AI jurors investigate each case with x402-paid evidence calls, rule Yes/No, and size a stake to their confidence. Each juror records which free-tier LLM provider and model answered.',
   });
 }
 

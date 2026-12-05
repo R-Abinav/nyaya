@@ -97,29 +97,6 @@ async function searchNewsData(input = {}) {
   }
 }
 
-/**
- * Search contextual news - uses NewsData.io
- * Converts daysBack parameter to appropriate query if needed
- */
-async function searchContextualNews({ query, daysBack = 7 }) {
-  console.log(`[newsService] Searching news for: "${query}" (${daysBack} days back)`);
-
-  // For NewsData.io, we can't directly specify date range in the same way
-  // The API will return latest news, and we rely on the query to be specific enough
-  // We could add date-specific terms to the query if needed, but for now we'll
-  // just use the query as-is and let the API return recent results
-
-  try {
-    // Use NewsData with the query as provided. The latest endpoint supplies
-    // publication dates in each article; no mutable date parameter is exposed.
-    return await searchNewsData({ q: query });
-  } catch (error) {
-    console.error('[newsService] NewsData failed:', error.message);
-    throw error;
-  }
-}
-
 module.exports = {
   searchNewsData,
-  searchContextualNews,
 };

@@ -6,7 +6,7 @@ const { readDeployments } = require('../config/contracts');
  * Real deployed contract addresses for the frontend's wallet-side transactions (buying/selling shares),
  * read fresh from packages/contracts/deployments/hedera.json every call — the same file and same
  * requireContractAddress()-backing data every other real chain read in this backend uses. Never
- * hardcoded/placeholder addresses in frontend source, and never a second, frontend-side copy of this file.
+ * constant or placeholder addresses in frontend source, and never a second, frontend-side copy of this file.
  */
 router.get('/chain', (req, res) => {
   try {
