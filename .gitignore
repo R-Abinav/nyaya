@@ -158,3 +158,6 @@ backend/data/
 logs/
 .env
 *.env
+
+# third-party screenshots from design research (not ours to redistribute)
+docs/design/research/
