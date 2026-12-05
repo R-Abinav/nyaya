@@ -9,11 +9,18 @@
  * resolution-checker / submitOutcome / settle are separate, operator-keyed steps in packages/contracts —
  * kept there deliberately, the same structural separation as everywhere else tonight.
  *
- * Run: set -a; source .env; set +a && CASE_ID=<id> node scripts/runFullCase.js
+ * Every evidence call is a real x402 payment (see src/services/jurorAgent.js); each juror's reasoning trail
+ * records which LLM provider/model answered every turn, and a juror whose LLM providers all failed
+ * declines to rule with that reason recorded.
+ *
+ * CLI: set -a; source .env; set +a && CASE_ID=<id> CASE_QUESTION="<text>" node scripts/runFullCase.js
+ * As a function: require('./scripts/runFullCase').runFullCase({ caseId, question, publishEvidenceTrail })
+ *   publishEvidenceTrail(trail, name) -> Promise<string> returns the evidence reference (IPFS CID or
+ *   hcs:// URI) submitted with the reveal. Defaults to pinning with the agent's own Pinata key.
  */
 const fs = require('fs');
 const path = require('path');
-const { investigateCase, generateCommitment, mapVerdictToRuling, generateSalt, calculateStake, CONFIDENCE_THRESHOLD_BPS } = require('../src/services/jurorAgent');
+const { Ruling, investigateCase, generateCommitment, mapVerdictToRuling, generateSalt, calculateStake, CONFIDENCE_THRESHOLD_BPS } = require('../src/services/jurorAgent');
 const { getAllJurorIds, getJuror } = require('../src/config/jurors');
 const { getTreasuryContract, getResolverContract, getResolverAsSigner, getJurorSigner, getCaseType } = require('../src/config/contracts');
 const { recordTrail } = require('../src/services/reasoningTrailStore');
@@ -58,10 +65,10 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function main() {
-  const caseIdEnv = process.env.CASE_ID;
-  if (!caseIdEnv) throw new Error('CASE_ID is required.');
-  const caseId = BigInt(caseIdEnv);
+async function runFullCase({ caseId: caseIdInput, question, publishEvidenceTrail = pinReasoningTrailToIpfs }) {
+  if (caseIdInput === undefined || caseIdInput === null || caseIdInput === '') throw new Error('caseId is required.');
+  if (!question) throw new Error('question is required (same text the case was opened with).');
+  const caseId = BigInt(caseIdInput);
 
   const resolver = getResolverContract();
   const onChainCase = await resolver.cases(caseId);
@@ -76,9 +83,6 @@ async function main() {
   console.log(`commitDeadline: ${new Date(commitDeadlineSec * 1000).toISOString()}`);
   console.log(`resolutionTime: ${new Date(resolutionTimeSec * 1000).toISOString()}`);
   console.log(`confidence threshold: ${CONFIDENCE_THRESHOLD_BPS}bps`);
-
-  const question = process.env.CASE_QUESTION;
-  if (!question) throw new Error('CASE_QUESTION is required (same text the case was opened with).');
 
   const caseData = {
     caseId,
@@ -110,7 +114,15 @@ async function main() {
     const jurorAddress = juror.address;
     const ruling = mapVerdictToRuling(investigation.selectedOutcome || investigation.verdict);
     const confidenceBps = Math.round(investigation.bettingFraction * 10000);
-    const declined = confidenceBps < CONFIDENCE_THRESHOLD_BPS;
+    let declineReason = null;
+    if (investigation.declined) {
+      declineReason = investigation.declined.reason;
+    } else if (confidenceBps < CONFIDENCE_THRESHOLD_BPS) {
+      declineReason = `Confidence ${confidenceBps}bps is below the ${CONFIDENCE_THRESHOLD_BPS}bps commit threshold.`;
+    } else if (ruling === Ruling.None) {
+      declineReason = `Ruling "${investigation.selectedOutcome || investigation.verdict}" is not a recognisable Yes/No.`;
+    }
+    const declined = declineReason !== null;
 
     const decision = {
       jurorId: investigation.jurorId,
@@ -119,14 +131,18 @@ async function main() {
       ruling,
       confidenceBps,
       declined,
+      declineReason,
+      llm: investigation.llm,
       totalSpent: investigation.totalSpent,
+      totalSpentTinybar: investigation.totalSpentTinybar,
       evidenceTrail: investigation.evidenceTrail,
       selectedOutcome: investigation.selectedOutcome || investigation.verdict,
     };
 
     if (declined) {
-      console.log(`\n[${decision.jurorName}] DECLINED — confidence ${confidenceBps}bps < threshold ${CONFIDENCE_THRESHOLD_BPS}bps. ` +
-        `Evidence spend of ${decision.totalSpent} HBAR (real, on-chain, withdrawn per call) stands as an accepted loss.`);
+      // Line format parsed by demoJobRunner.js: "[The X] DECLINED — confidence Nbps".
+      console.log(`\n[${decision.jurorName}] DECLINED — confidence ${confidenceBps}bps. ${declineReason} ` +
+        `Evidence spend of ${decision.totalSpentTinybar} tinybar (on-chain, withdrawn per call) stands as an accepted loss.`);
     } else {
       const treasuryBalance = await getJurorTreasuryBalanceHbar(jurorAddress);
       const stakeHbar = calculateStake(investigation.bettingFraction, treasuryBalance);
@@ -162,7 +178,11 @@ async function main() {
       outcome: declined ? 'declined' : 'committed',
       selectedOutcome: decision.selectedOutcome,
       confidenceBps,
+      declineReason,
+      llm: investigation.llm,
+      llmTurns: investigation.evidenceTrail.llmTurns,
       totalSpent: decision.totalSpent,
+      totalSpentTinybar: decision.totalSpentTinybar,
       toolCalls: investigation.evidenceTrail.toolCalls,
       reasoning: investigation.evidenceTrail.reasoning,
       stopReason: investigation.evidenceTrail.stopReason,
@@ -182,17 +202,18 @@ async function main() {
   // --- phase 3: reveal for every juror that committed ---
   const committed = decisions.filter(d => !d.declined);
   for (const decision of committed) {
-    const evidenceCid = await pinReasoningTrailToIpfs(
+    const evidenceCid = await publishEvidenceTrail(
       {
         caseId: caseId.toString(),
         jurorId: decision.jurorId,
         ruling: decision.ruling,
         confidenceBps: decision.confidenceBps,
+        llm: decision.llm,
         evidenceTrail: decision.evidenceTrail,
       },
       `nyaya-case-${caseId}-${decision.jurorId}-reveal`,
     );
-    console.log(`\n[${decision.jurorName}] pinned reasoning trail to IPFS: ${evidenceCid}`);
+    console.log(`\n[${decision.jurorName}] published reasoning trail: ${evidenceCid}`);
 
     const jurorSigner = getJurorSigner(decision.juror);
     const resolverAsJuror = getResolverAsSigner(jurorSigner);
@@ -211,7 +232,7 @@ async function main() {
   console.log('='.repeat(80));
   for (const d of decisions) {
     if (d.declined) {
-      console.log(`${d.jurorName}: DECLINED (confidence ${d.confidenceBps}bps). Spend ${d.totalSpent} HBAR lost.`);
+      console.log(`${d.jurorName}: DECLINED (confidence ${d.confidenceBps}bps; ${d.declineReason}). Spend ${d.totalSpentTinybar} tinybar lost.`);
     } else {
       console.log(`${d.jurorName}: COMMITTED (confidence ${d.confidenceBps}bps, stake ${d.stakeHbar.toFixed(4)} HBAR, ruling ${d.ruling}). ` +
         `commit ${d.commitTxHash} reveal ${d.revealTxHash}`);
@@ -220,9 +241,19 @@ async function main() {
   console.log(`\nNext (in packages/contracts, after resolutionTime passes):`);
   console.log(`CASE_ID=${caseId} CASE_TYPE=${caseType} ... npm run resolver:check-outcome`);
   console.log(`CASE_ID=${caseId} npm run resolver:settle`);
+
+  return {
+    caseId: caseId.toString(),
+    caseType,
+    decisions: decisions.map(({ juror, evidenceTrail, ...rest }) => ({ ...rest, address: juror.address, toolCalls: evidenceTrail.toolCalls })),
+  };
 }
 
-main().catch(error => {
-  console.error(error);
-  process.exit(1);
-});
+module.exports = { runFullCase };
+
+if (require.main === module) {
+  runFullCase({ caseId: process.env.CASE_ID, question: process.env.CASE_QUESTION }).catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
+}

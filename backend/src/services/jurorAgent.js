@@ -1,8 +1,8 @@
-const { OPENROUTER_API_KEY, OPENROUTER_API_URL } = require('../config/env');
 const { getJuror } = require('../config/jurors');
 const { getResolverContract, getResolverAsSigner, getJurorSigner, assertFunctionsExist, readAbi } = require('../config/contracts');
 const { ethers } = require('ethers');
 const crypto = require('crypto');
+const logger = require('./logger');
 
 /** Mirrors NyayaResolver.Ruling exactly (None=0, No=1, Yes=2). Never reorder — abi.encode writes it as
  *  this index, and the live contract's commitmentFor() must decode the same values. */
@@ -14,101 +14,64 @@ const Ruling = { None: 0, No: 1, Yes: 2 };
  *  exported so callers (and the docs) reference one number, not a copy of "4000" scattered around. */
 const CONFIDENCE_THRESHOLD_BPS = 4000; // 40%
 
+const TINYBAR_PER_HBAR = 100_000_000;
+
 /**
  * Juror Agent Service
  *
  * Implements the reasoning loop for AI juror agents that:
- * - Investigate cases by calling evidence tools
- * - Track x402 spend per tool call
+ * - Investigate cases by calling evidence tools, every one a real x402 payment on Hedera testnet
+ * - Track spend per tool call (case-tagged treasury withdrawal + x402 settlement tx id)
  * - Decide when evidence is sufficient vs too costly
  * - Generate commit-reveal commitments with fraction-scaled stakes
- * - Pin evidence trails to IPFS after commit deadline
+ *
+ * LLM turns go through llmService.complete() (free-tier provider fallback chain). Every turn records which
+ * provider and model actually answered. If every provider fails, the juror declines to rule and the reason
+ * (with each provider's error) is recorded. No response is ever synthesised.
  */
-
-// Model configuration - all jurors use NVIDIA Nemotron
-const MODEL = 'nvidia/nemotron-3.5-lightning:free';
-
-/**
- * Sends a request to OpenRouter API
- */
-async function sendLLMRequest(messages, tools) {
-  const requestBody = {
-    model: MODEL,
-    messages,
-    tools: tools || [],
-    tool_choice: tools && tools.length > 0 ? 'auto' : undefined,
-  };
-
-  const response = await fetch(OPENROUTER_API_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'Nyaya Juror Agent',
-    },
-    body: JSON.stringify(requestBody),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenRouter API error: ${response.status} ${errorText}`);
-  }
-
-  const data = await response.json();
-
-  if (data.error) {
-    throw new Error(`OpenRouter error: ${data.error.message || JSON.stringify(data.error)}`);
-  }
-
-  return data;
-}
 
 /** Cached per-juror Hedera account id for the hot wallet paying real x402 calls (mirror-node lookup, done
  *  once per juror per process — see x402HederaClient.js's resolveHederaAccountId). */
 const hotWalletAccountIdCache = new Map();
 
-/**
- * Real evidence tools go through a genuine x402 payment; every non-real one still uses the dummy
- * approve-then-call path. Currently only 'search_news' is wired to the real flow — see
- * x402HederaGateway.js's own comment for why this is a deliberate scope cut, not an oversight: it's the
- * one tool shared by every case type, and every other evidence call (get_launch_status, get_flight_status,
- * get_weather, get_repo_stars, get_repo_activity) stays a direct in-process fetch for now.
- */
-const REAL_X402_TOOLS = new Set(['search_news']);
-
-/** 0.01 HBAR per call — the same nominal per-call cost DUMMY_X402_COST_HBAR already used, now a real
- *  on-chain amount moved for every evidence call, whether or not that call also pays a real x402 charge
- *  afterward (only search_news does today). */
-const EVIDENCE_WITHDRAWAL_TINYBAR = 1_000_000n;
+function tinybarToHbar(tinybar) {
+  return Number(tinybar) / TINYBAR_PER_HBAR;
+}
 
 /**
  * Moves real HBAR from the juror's treasury to its hot wallet, tagged with this case id, via
  * NyayaResolver.withdrawForEvidence — exactly the mechanism .claude/rules/agent.md specifies for every
- * evidence call, not only the ones that also pay a real x402 charge. Settlement reads a juror's x402Spend
- * only from these case-tagged withdrawals, so this is what makes "evidence spend stands as the loss" (for
- * a juror that later declines) and a committing juror's net-profit accounting literally true on-chain,
- * rather than a number only ever reported in an HTTP response.
+ * evidence call. Withdraws exactly the next call's x402 price, so the resolver's case-tagged x402Spend
+ * equals what the evidence actually costs. Settlement reads a juror's spend only from these withdrawals.
  */
-async function withdrawForEvidenceOnChain(jurorId, caseId) {
+async function withdrawForEvidenceOnChain(jurorId, caseId, amountTinybar) {
   const juror = getJuror(jurorId);
   const jurorSigner = getJurorSigner(juror);
   const resolver = getResolverAsSigner(jurorSigner);
-  const tx = await resolver.withdrawForEvidence(caseId, EVIDENCE_WITHDRAWAL_TINYBAR);
+  const tx = await resolver.withdrawForEvidence(caseId, amountTinybar);
   const receipt = await tx.wait();
   if (receipt.status !== 1) throw new Error(`withdrawForEvidence reverted on-chain in ${tx.hash}`);
-  return { txHash: tx.hash, amountTinybar: EVIDENCE_WITHDRAWAL_TINYBAR };
+  return { txHash: tx.hash, amountTinybar: amountTinybar.toString() };
 }
 
+/**
+ * Pays for and fetches one evidence call through the x402 Evidence Gateway (x402HederaGateway.js), from
+ * the juror's own hot wallet. The Hedera transaction id of the payment comes from the facilitator's
+ * SettleResponse, which @x402/express returns base64-encoded in the PAYMENT-RESPONSE header (legacy name
+ * X-PAYMENT-RESPONSE) and @x402/fetch's decodePaymentResponseHeader decodes: `.transaction` is the Hedera
+ * transaction id, `.payer` the paying account, `.success` whether settlement landed.
+ */
 async function executeRealX402ToolCall(toolName, args, jurorId) {
   const { createHederaPayingFetch, resolveHederaAccountId } = require('./x402HederaClient');
-  const { getJuror } = require('../config/jurors');
+  const { getEvidenceRoute } = require('./x402HederaGateway');
+  const { decodePaymentResponseHeader } = require('@x402/fetch');
   const env = require('../config/env');
 
+  const route = getEvidenceRoute(toolName);
   const juror = getJuror(jurorId);
   const hotWalletPrivateKey = env[juror.hotWalletPrivateKeyEnv];
   if (!hotWalletPrivateKey) {
-    throw new Error(`${juror.hotWalletPrivateKeyEnv} is not set in backend/.env — required to pay real x402 evidence calls.`);
+    throw new Error(`${juror.hotWalletPrivateKeyEnv} is not set in backend/.env — required to pay x402 evidence calls.`);
   }
 
   let accountId = hotWalletAccountIdCache.get(juror.hotWallet);
@@ -118,153 +81,177 @@ async function executeRealX402ToolCall(toolName, args, jurorId) {
   }
 
   const payingFetch = createHederaPayingFetch(accountId, hotWalletPrivateKey);
-  const params = new URLSearchParams(args);
-  const baseUrl = env.EVIDENCE_GATEWAY_BASE_URL;
-  const response = await payingFetch(`${baseUrl}/evidence/search-news?${params.toString()}`);
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(args || {})) {
+    if (value !== undefined && value !== null) query.append(key, String(value));
+  }
+  const response = await payingFetch(`${env.EVIDENCE_GATEWAY_BASE_URL}${route.path}?${query.toString()}`);
 
   const paymentResponseHeader = response.headers.get('payment-response') || response.headers.get('x-payment-response');
-  let settlement = null;
-  if (paymentResponseHeader) {
-    settlement = JSON.parse(Buffer.from(paymentResponseHeader, 'base64').toString('utf8'));
-  }
+  const settlement = paymentResponseHeader ? decodePaymentResponseHeader(paymentResponseHeader) : null;
 
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Evidence gateway returned ${response.status}: ${body}`);
+    const error = new Error(`Evidence gateway ${route.path} returned ${response.status}: ${body}`);
+    error.settlement = settlement;
+    throw error;
+  }
+  if (!settlement || !settlement.success || !settlement.transaction) {
+    throw new Error(`Evidence gateway ${route.path} returned data without a successful x402 settlement receipt.`);
   }
 
   const result = await response.json();
-  return { result, settlement };
+  return { result, settlement, route };
 }
 
 /**
- * Execute a tool call
- *
- * Every real evidence call is preceded by a real, on-chain, case-tagged NyayaResolver.withdrawForEvidence
- * from the juror's own treasury (withdrawForEvidenceOnChain) — this is what makes the reported spend real
- * money that actually left the treasury, not just a number in a response. 'search_news' additionally pays
- * through a genuine x402 flow on top of that withdrawal — a real HTTP 402 challenge, a real signed payment
- * from the juror's own hot wallet, real settlement via the Blocky402 facilitator on Hedera testnet,
- * verified independently against the mirror node during development (see docs/TESTNET-EVIDENCE.md). Every
- * other evidence tool still uses the dummy approve-then-call path below for the upstream call itself (a
- * deliberate, named scope cut, not an oversight — see REAL_X402_TOOLS's comment) — only the treasury
- * withdrawal in front of it is real for those too.
+ * Records one paid evidence call as a cost on the Court ledger (HCS). A ledger failure is returned (and
+ * recorded in the trail by the caller) but never aborts the juror's investigation.
+ */
+async function logEvidenceCost({ caseId, juror, tool, amountTinybar, txId }) {
+  try {
+    const { logCost } = require('./court/ledger');
+    const receipt = await logCost({ caseId: String(caseId), kind: 'evidence', amountTinybar, txId, juror: juror.address, tool });
+    return { ledger: receipt, ledgerError: null };
+  } catch (error) {
+    logger.error('LEDGER_LOG_COST_FAILED', { caseId, juror: juror.id, tool, txId, message: error.message });
+    return { ledger: null, ledgerError: error.message };
+  }
+}
+
+function parseToolArguments(rawArguments) {
+  if (rawArguments && typeof rawArguments === 'object') return rawArguments;
+  return JSON.parse(rawArguments || '{}');
+}
+
+/**
+ * Execute one evidence tool call. Every call:
+ *   1. withdraws exactly the route's x402 price from the juror's treasury, tagged with this case
+ *      (NyayaResolver.withdrawForEvidence), then
+ *   2. pays the x402 Evidence Gateway route for this tool from the juror's hot wallet (real HTTP 402,
+ *      signed Hedera payment, Blocky402 settlement), then
+ *   3. logs the settled payment as an evidence cost on the Court ledger.
+ * Any failure is recorded in the returned entry (tool, error) and the investigation continues; the model
+ * sees the error and may stop, and the juror may decline to rule. There is no alternative data path.
  */
 async function executeToolCall(toolCall, caseId, jurorId) {
-  const { executeEvidenceTool } = require('./evidenceService');
-  const { approveEvidencePayment } = require('./x402Gateway');
+  const juror = getJuror(jurorId);
+  const toolName = toolCall.function?.name;
+  const entry = {
+    toolName,
+    tool: toolName,
+    args: null,
+    ok: false,
+    withdrawnTinybar: '0',
+    costTinybar: '0',
+    cost: 0, // HBAR moved out of the treasury for this call (what the resolver counts as spend)
+    txId: null,
+    payer: null,
+    network: null,
+    withdrawal: null,
+    ledger: null,
+    ledgerError: null,
+    error: null,
+    result: null,
+    at: new Date().toISOString(),
+  };
 
-  const toolName = toolCall.function.name;
-  const args = JSON.parse(toolCall.function.arguments || '{}');
-
-  console.log(`[${jurorId}] Executing tool: ${toolName}`, args);
-
-  let withdrawal;
+  let route;
   try {
-    withdrawal = await withdrawForEvidenceOnChain(jurorId, caseId);
-    console.log(`[${jurorId}] withdrew ${withdrawal.amountTinybar} tinybar for evidence, tx ${withdrawal.txHash}`);
+    entry.args = parseToolArguments(toolCall.function?.arguments);
+    route = require('./x402HederaGateway').getEvidenceRoute(toolName);
   } catch (error) {
-    console.error(`[${jurorId}] withdrawForEvidence reverted:`, error.message);
-    return {
-      toolName,
-      args,
-      cost: 0,
-      paymentStatus: 'rejected',
-      payment: { approved: false, mode: 'onchain_withdrawal_failed', error: error.message, rejectedAt: new Date().toISOString() },
-      result: { error: error.message, timestamp: new Date().toISOString() },
-    };
+    entry.error = error.message;
+    entry.result = { error: error.message };
+    return entry;
   }
 
-  if (REAL_X402_TOOLS.has(toolName)) {
-    try {
-      const { result, settlement } = await executeRealX402ToolCall(toolName, args, jurorId);
-      const costHbar = settlement ? 0.01 : 0; // matches x402HederaGateway.js's SEARCH_NEWS_PRICE_TINYBAR
-      return {
-        toolName,
-        args,
-        cost: costHbar,
-        paymentStatus: settlement?.success ? 'settled_real_x402' : 'settlement_response_missing',
-        payment: settlement,
-        withdrawal,
-        result,
-      };
-    } catch (error) {
-      console.error(`[${jurorId}] Real x402 tool call failed:`, error.message);
-      return {
-        toolName,
-        args,
-        cost: 0,
-        paymentStatus: 'rejected',
-        payment: { approved: false, mode: 'real_x402', error: error.message, rejectedAt: new Date().toISOString() },
-        withdrawal,
-        result: { error: error.message, timestamp: new Date().toISOString() },
-      };
-    }
-  }
+  console.log(`[${jurorId}] Executing tool: ${toolName} via ${route.path} (${route.priceTinybar} tinybar)`, entry.args);
 
-  let payment;
   try {
-    payment = await approveEvidencePayment({ caseId, jurorId, toolName });
-    if (!payment.approved) {
-      throw new Error('Evidence payment was not approved');
-    }
-
-    const result = await executeEvidenceTool(toolName, args);
-
-    return {
-      toolName,
-      args,
-      cost: payment.amount,
-      paymentStatus: 'approved_dummy',
-      payment,
-      withdrawal,
-      result,
-    };
+    entry.withdrawal = await withdrawForEvidenceOnChain(jurorId, caseId, BigInt(route.priceTinybar));
+    entry.withdrawnTinybar = entry.withdrawal.amountTinybar;
+    entry.cost = tinybarToHbar(entry.withdrawnTinybar);
+    console.log(`[${jurorId}] withdrew ${entry.withdrawnTinybar} tinybar for evidence, tx ${entry.withdrawal.txHash}`);
   } catch (error) {
-    console.error(`[${jurorId}] Tool execution failed:`, error.message);
-
-    // Return error but don't crash the investigation
-    return {
-      toolName,
-      args,
-      cost: payment?.amount || 0,
-      paymentStatus: payment?.approved ? 'approved_dummy_evidence_failed' : 'rejected',
-      payment: payment || {
-        approved: false,
-        mode: 'dummy',
-        error: error.message,
-        rejectedAt: new Date().toISOString(),
-      },
-      result: {
-        error: error.message,
-        timestamp: new Date().toISOString(),
-      },
-    };
+    console.error(`[${jurorId}] withdrawForEvidence failed:`, error.message);
+    entry.error = `withdrawForEvidence failed: ${error.message}`;
+    entry.result = { error: entry.error };
+    return entry;
   }
+
+  try {
+    const { result, settlement } = await executeRealX402ToolCall(toolName, entry.args, jurorId);
+    entry.ok = true;
+    entry.result = result;
+    entry.costTinybar = settlement.amount || route.priceTinybar;
+    entry.txId = settlement.transaction;
+    entry.payer = settlement.payer || null;
+    entry.network = settlement.network || null;
+    logger.payment('EVIDENCE_X402_SETTLED', { caseId, jurorId, tool: toolName, amountTinybar: entry.costTinybar, txId: entry.txId, payer: entry.payer });
+  } catch (error) {
+    console.error(`[${jurorId}] x402 evidence call ${toolName} failed:`, error.message);
+    entry.error = error.message;
+    entry.result = { error: error.message };
+    if (error.settlement) {
+      entry.txId = error.settlement.transaction || null;
+      entry.payer = error.settlement.payer || null;
+    }
+    return entry;
+  }
+
+  const { ledger, ledgerError } = await logEvidenceCost({
+    caseId, juror, tool: toolName, amountTinybar: entry.costTinybar, txId: entry.txId,
+  });
+  entry.ledger = ledger;
+  entry.ledgerError = ledgerError;
+  return entry;
+}
+
+/**
+ * One LLM turn through llmService.complete(). Returns { message } on success, or { error } with the
+ * per-provider attempts when every free provider failed. Records provider/model per turn in the trail.
+ */
+async function runLlmTurn(messages, tools, evidenceTrail) {
+  const { complete } = require('./llmService');
+  const turn = evidenceTrail.llmTurns.length + 1;
+  try {
+    const { message, provider, model, attempts } = await complete({ messages, tools });
+    evidenceTrail.llmTurns.push({ turn, provider, model, attempts: attempts || [], at: new Date().toISOString() });
+    return { message: { role: 'assistant', content: message?.content ?? null, tool_calls: message?.tool_calls }, provider, model };
+  } catch (error) {
+    const attempts = error.attempts || [];
+    evidenceTrail.llmTurns.push({ turn, provider: null, model: null, attempts, error: error.message, at: new Date().toISOString() });
+    return { error, attempts };
+  }
+}
+
+function priceLabel(tinybar) {
+  return `${tinybarToHbar(tinybar)} HBAR`;
 }
 
 /**
  * Agent reasoning loop
  *
  * Given a case, the agent:
- * 1. Loads tools relevant to the case type
+ * 1. Loads tools relevant to the case type (each one an x402-priced gateway route)
  * 2. Iteratively calls tools and evaluates evidence
  * 3. Decides when to stop (sufficient evidence OR not worth the cost)
  * 4. Forms a ruling with betting fraction (what fraction of their stake to bet)
- * 5. Returns verdict, betting fraction, evidence trail, and total spend
+ * 5. Returns verdict, betting fraction, evidence trail, total spend, and which LLM answered
  */
 async function investigateCase(jurorId, caseData) {
   const juror = getJuror(jurorId);
   const { caseId, question, commitDeadline, caseType: requestedCaseType } = caseData;
-  // The agent picks its toolset from the real open case's actual type — never hardcoded. Falls back to
-  // general-news only when the caller genuinely doesn't specify one (e.g. the free-text demo endpoint).
+  // The agent picks its toolset from the real open case's actual type. Falls back to general-news only
+  // when the caller genuinely doesn't specify one.
   const caseType = requestedCaseType || 'general-news';
 
   console.log(`\n[${juror.name}] Starting investigation of case ${caseId}`);
   console.log(`[${juror.name}] Question: ${question}`);
   console.log(`[${juror.name}] Case type: ${caseType}`);
 
-  // Evidence trail tracks all tools called and reasoning
+  // Evidence trail tracks all tools called, every LLM turn, and reasoning
   const evidenceTrail = {
     jurorId,
     jurorName: juror.name,
@@ -273,7 +260,9 @@ async function investigateCase(jurorId, caseData) {
     caseType,
     investigationStart: new Date().toISOString(),
     toolCalls: [],
+    llmTurns: [],
     totalSpent: 0,
+    totalSpentTinybar: '0',
     reasoning: [],
   };
 
@@ -297,102 +286,112 @@ Commit Deadline: ${commitDeadline}
 Use the available evidence tools to investigate. After each tool call, explicitly decide whether you need more evidence or are ready to rule.
 
 Remember:
-- Each tool call costs money from your treasury
+- Each tool call is paid over x402 from your treasury; each tool's description states its price
 - Your net profit = reward - total evidence spend (if correct) or -stake - spend (if incorrect)
 - Stop when your ruling and profit-maximizing betting fraction are stable OR when more evidence won't improve them enough to justify the cost
+- If a tool returns an error, you were not charged by the gateway; decide whether to retry, use another tool, or rule
 
 When ready to rule, use this exact format:
-Chosen Outcome: <exact label or ID of one available outcome>
+Chosen Outcome: <Yes or No>
 Betting Fraction: <number from 0.0 to 1.0>
 Reasoning: <why this outcome has the best risk-adjusted expected profit>
-Stop Reason: <why more paid news searches are not worth the expected profit improvement>
+Stop Reason: <why more paid evidence calls are not worth the expected profit improvement>
 
-The betting fraction is the fraction of your maximum stake allocation you choose to risk. It is not a confidence percentage and does not mean you can guarantee profit. A poor NewsData query may return nothing, so choose q, qInTitle, and qInMeta keywords carefully and preserve the most important word order.`,
+The betting fraction is the fraction of your maximum stake allocation you choose to risk. It is not a confidence percentage and does not mean you can guarantee profit.`,
     },
   ];
 
-  let response;
-  let assistantMessage;
+  let llmDeclineReason = null;
+  let lastLlm = null;
 
-  try {
-    response = await sendLLMRequest(messages, tools);
-    assistantMessage = response.choices[0].message;
-  } catch (error) {
-    if (evidenceTrail.totalSpent === 0) {
-      throw error;
-    }
-
-    console.error(`[ALERT][SpentWithoutRuling] ${jurorId} could not get an initial ruling after spending ${evidenceTrail.totalSpent} HBAR: ${error.message}`);
-    assistantMessage = fallbackRuling(error);
+  function addSpend(entry) {
+    evidenceTrail.toolCalls.push(entry);
+    evidenceTrail.totalSpentTinybar = (BigInt(evidenceTrail.totalSpentTinybar) + BigInt(entry.withdrawnTinybar)).toString();
+    evidenceTrail.totalSpent = tinybarToHbar(evidenceTrail.totalSpentTinybar);
   }
+
+  let turn = await runLlmTurn(messages, tools, evidenceTrail);
+  if (turn.error) {
+    llmDeclineReason = `Every free LLM provider failed before the first turn: ${turn.error.message}`;
+  } else {
+    lastLlm = { provider: turn.provider, model: turn.model };
+  }
+  let assistantMessage = turn.message;
 
   // Tool calling loop - no hard cap, agent decides when to stop
   let iteration = 0;
   const MAX_ITERATIONS = 20; // Safety backstop only
 
-  while (assistantMessage.tool_calls?.length > 0 && iteration < MAX_ITERATIONS) {
+  while (!llmDeclineReason && assistantMessage.tool_calls?.length > 0 && iteration < MAX_ITERATIONS) {
     iteration++;
-    console.log(`\n[${juror.name}] Iteration ${iteration}`);
+    console.log(`\n[${juror.name}] Iteration ${iteration} (${lastLlm.model} via ${lastLlm.provider})`);
 
     messages.push(assistantMessage);
 
-    // Execute all tool calls in this iteration
     for (const toolCall of assistantMessage.tool_calls) {
-      const toolResult = await executeToolCall(toolCall, caseId, jurorId);
+      const entry = await executeToolCall(toolCall, caseId, jurorId);
+      addSpend(entry);
 
-      evidenceTrail.toolCalls.push(toolResult);
-      evidenceTrail.totalSpent += toolResult.cost;
-
-      console.log(`[${juror.name}] Called ${toolResult.toolName}, spent ${toolResult.cost} HBAR (total: ${evidenceTrail.totalSpent})`);
+      console.log(`[${juror.name}] Called ${entry.toolName}: ${entry.ok ? `paid ${entry.costTinybar} tinybar, tx ${entry.txId}` : `failed (${entry.error})`} ` +
+        `(treasury spend total: ${evidenceTrail.totalSpentTinybar} tinybar)`);
 
       messages.push({
         role: 'tool',
         tool_call_id: toolCall.id,
-        content: JSON.stringify(toolResult.result),
+        content: JSON.stringify(entry.result),
       });
     }
 
-    // Ask agent to continue or make final ruling
     console.log(`[${juror.name}] Asking for next decision...`);
-    try {
-      response = await sendLLMRequest(messages, tools);
-      assistantMessage = response.choices[0].message;
-    } catch (error) {
-      console.error(`[ALERT][SpentWithoutRuling] ${jurorId} could not continue after spending ${evidenceTrail.totalSpent} HBAR: ${error.message}`);
-      assistantMessage = fallbackRuling(error);
+    turn = await runLlmTurn(messages, tools, evidenceTrail);
+    if (turn.error) {
+      llmDeclineReason = `Every free LLM provider failed after ${evidenceTrail.toolCalls.length} evidence call(s): ${turn.error.message}`;
+      console.error(`[ALERT][SpentWithoutRuling] ${jurorId}: ${llmDeclineReason}`);
       break;
     }
-  }
-
-  function fallbackRuling(error) {
-    return {
-      role: 'assistant',
-      content: [
-        'Chosen Outcome: undetermined',
-        'Betting Fraction: 0.0',
-        `Reasoning: Evidence was gathered, but the ruling model failed before completing its analysis (${error.message}).`,
-        'Stop Reason: Further evidence is not justified after the model failure.',
-      ].join('\n'),
-    };
+    lastLlm = { provider: turn.provider, model: turn.model };
+    assistantMessage = turn.message;
   }
 
   if (iteration >= MAX_ITERATIONS) {
     console.warn(`[${juror.name}] Hit max iterations backstop`);
   }
 
-  // Extract final ruling
-  messages.push(assistantMessage);
   evidenceTrail.investigationEnd = new Date().toISOString();
+  evidenceTrail.llm = lastLlm;
+
+  if (llmDeclineReason) {
+    // The juror declines to rule. No ruling text is produced on its behalf.
+    evidenceTrail.finalAnalysis = null;
+    evidenceTrail.reasoning = null;
+    evidenceTrail.stopReason = llmDeclineReason;
+    evidenceTrail.declined = { reason: llmDeclineReason };
+    console.log(`\n[${juror.name}] Declines to rule: ${llmDeclineReason}`);
+    return {
+      jurorId,
+      jurorName: juror.name,
+      caseId,
+      verdict: 'undetermined',
+      selectedOutcome: 'undetermined',
+      bettingFraction: 0,
+      declined: { reason: llmDeclineReason },
+      llm: lastLlm,
+      evidenceTrail,
+      totalSpent: evidenceTrail.totalSpent,
+      totalSpentTinybar: evidenceTrail.totalSpentTinybar,
+    };
+  }
+
+  messages.push(assistantMessage);
   evidenceTrail.finalAnalysis = assistantMessage.content;
 
-  console.log(`\n[${juror.name}] Investigation complete`);
+  console.log(`\n[${juror.name}] Investigation complete (decided with ${lastLlm.model} via ${lastLlm.provider})`);
   console.log(`[${juror.name}] Tool calls made: ${evidenceTrail.toolCalls.length}`);
-  console.log(`[${juror.name}] Total spent: ${evidenceTrail.totalSpent} HBAR`);
+  console.log(`[${juror.name}] Total spent: ${evidenceTrail.totalSpentTinybar} tinybar`);
   console.log(`\n[${juror.name}] Final analysis:\n${assistantMessage.content}\n`);
 
   // Parse verdict, betting fraction, reasoning and stop reason from final response. The reasoning trail
-  // needs "why it stopped" and "why confidence stayed low" as structured fields, not just the raw content
-  // blob, so a decline can be audited without re-parsing free text downstream.
+  // needs "why it stopped" and "why confidence stayed low" as structured fields.
   const { verdict, bettingFraction, reasoning, stopReason } = parseVerdict(assistantMessage.content);
   evidenceTrail.reasoning = reasoning;
   evidenceTrail.stopReason = stopReason;
@@ -402,9 +401,13 @@ The betting fraction is the fraction of your maximum stake allocation you choose
     jurorName: juror.name,
     caseId,
     verdict,
+    selectedOutcome: verdict,
     bettingFraction,
+    declined: null,
+    llm: lastLlm,
     evidenceTrail,
     totalSpent: evidenceTrail.totalSpent,
+    totalSpentTinybar: evidenceTrail.totalSpentTinybar,
   };
 }
 
@@ -545,7 +548,7 @@ const NEWS_TOOL = {
   type: 'function',
   function: {
     name: 'search_news',
-    description: 'Search NewsData.io latest English news. Use exact, carefully ordered keywords. Only q, qInTitle, or qInMeta may be provided; image, video, removeduplicate, language, and all other URL parameters are fixed.',
+    description: 'Search NewsData.io latest English news. Use exact, carefully ordered keywords; a poor keyword order can return nothing. Only q, qInTitle, or qInMeta may be provided.',
     parameters: {
       type: 'object',
       properties: {
@@ -559,10 +562,9 @@ const NEWS_TOOL = {
 };
 
 /**
- * The real, case-type-specific tools from evidenceService.js. Previously unreachable: investigateCase
- * hardcoded caseType to 'general-news' and always offered only NEWS_TOOL, so these existed but were dead
- * code from the agent's perspective. Every tool name here has a matching entry in
- * evidenceService.js's executeEvidenceTool dispatch table.
+ * The case-type-specific toolbox. Every tool name here has a matching x402 route in
+ * x402HederaGateway.js's EVIDENCE_ROUTES (getToolsForCaseType throws otherwise), whose handler calls
+ * evidenceService.js's executeEvidenceTool for the live upstream.
  */
 const TOOLS_BY_CASE_TYPE = {
   'rocket-launch': [
@@ -667,8 +669,24 @@ const TOOLS_BY_CASE_TYPE = {
   'general-news': [NEWS_TOOL],
 };
 
+/**
+ * The case type's toolbox, each tool's description suffixed with its live x402 price from the gateway's
+ * route table, so the model weighs each call against what it actually costs. A tool with no registered
+ * gateway route throws here rather than being offered unpaid.
+ */
 function getToolsForCaseType(caseType) {
-  return TOOLS_BY_CASE_TYPE[caseType] || TOOLS_BY_CASE_TYPE['general-news'];
+  const { getEvidenceRoute } = require('./x402HederaGateway');
+  const toolset = TOOLS_BY_CASE_TYPE[caseType] || TOOLS_BY_CASE_TYPE['general-news'];
+  return toolset.map(tool => {
+    const route = getEvidenceRoute(tool.function.name);
+    return {
+      ...tool,
+      function: {
+        ...tool.function,
+        description: `${tool.function.description} Price: ${priceLabel(route.priceTinybar)} per call, paid over x402.`,
+      },
+    };
+  });
 }
 
 module.exports = {
