@@ -14,6 +14,8 @@ Found ~8k lines of uncommitted builder work from iteration 7 (runner, fleet, UI 
 If a run ends mid-way: `git status`; uncommitted files are review-pending work — build-check, review, commit.
 
 ## Done (task — commit hash — evidence link)
+- README rewrite (before/after, Court flow, limitations) + AI_USAGE — 8e2ab37.
+- UI revamp (Home, /hire, /ledger, case timeline) + frontend review fixes, routes wired — c624a94. Smoke: pages render, real 'Court not configured' errors, no fake numbers (logs/smoke-*.png).
 - P0-0 tag `pre-agentic-markets` → f79ee88 already on origin (verified `git ls-remote --tags`).
 - P0-0 `.claude/rules` paths fixed (backend/**, frontend/**, packages/contracts/**); subgraph/MCP rules marked NOT BUILT; AI_USAGE.md created — see git log "chore(p0-0)".
 - P0-6 legacy betting backend removed — 58dcd9d (no seeded balances; /juror/investigate + /demo admin-key only).
