@@ -1,151 +1,499 @@
-import { useMarket } from '../lib/hooks';
-import { StatusBadge, ErrorState, Spinner } from './ui';
-import { useParams, Link } from 'react-router-dom';
-import { TxHashLink } from './tx-hash-link';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useCourtCase, useJurorList, useNow, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
+import { bpsToPct, countdown, evidenceUrl, explorerUrl } from '../lib/format';
+import { CaseStatusPill, RulingWord } from './case-status';
+import {
+  AccountLink,
+  DefList,
+  ErrorState,
+  ExtLink,
+  Hbar,
+  LABEL,
+  Label,
+  Pct,
+  Skeleton,
+  SlowNotice,
+  StatusPill,
+  TD,
+  TH,
+  TopicLink,
+  TxLink,
+  Utc,
+} from './kit';
 
-// ─── Case detail page ───────────────────────────────────────────────────────
+// ─── Timeline primitives ────────────────────────────────────────────────────
 
-export function CaseDetailPage() {
-  const { id = '' } = useParams<{ id: string }>();
-  const { market: caseData, loading, error, reload } = useMarket(id);
+type StepState = 'done' | 'active' | 'future' | 'failed' | 'cancelled';
 
-  if (loading) {
-    return (
-      <div className="flex h-[50vh] items-center justify-center">
-        <Spinner size={22} />
-      </div>
-    );
-  }
-
-  if (error || !caseData) {
-    return <ErrorState message={error ?? 'Case not found'} onRetry={reload} />;
-  }
-
-  const isUpcoming = caseData.status === 'upcoming';
-  const isActive = caseData.status === 'active';
-  const isResolved = caseData.status === 'resolved';
-
+function Node({ state }: { state: StepState }) {
+  const cls: Record<StepState, string> = {
+    done: 'border-ink bg-ink',
+    active: 'border-pending bg-canvas step-node-active',
+    future: 'border-line-strong bg-canvas',
+    failed: 'border-slashed bg-slashed/20',
+    cancelled: 'border-neutral/60 bg-canvas',
+  };
   return (
-    <div className="flex flex-col gap-8 animate-in pb-16">
-      <Link
-        to="/cases"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-fg hover:text-ink transition-colors w-fit group"
-      >
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="group-hover:-translate-x-0.5 transition-transform">
-          <path d="M9 11L5 7L9 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-        All cases
-      </Link>
+    <span className={`relative z-[1] flex h-4 w-4 items-center justify-center rounded-full border-2 ${cls[state]}`} aria-hidden>
+      {state === 'active' && <span className="h-1.5 w-1.5 rounded-full bg-pending" />}
+      {state === 'failed' && <span className="text-[9px] leading-none text-slashed">✕</span>}
+    </span>
+  );
+}
 
-      <div className="border border-line rounded-lg p-6 bg-canvas">
-        <div className="flex flex-wrap items-center gap-3 mb-4">
-          <StatusBadge status={caseData.status} />
-          {isResolved && (
-            <span className="text-xs font-medium text-muted-fg uppercase tracking-wider">
-              Resolved {caseData.resolvesAt ? new Date(caseData.resolvesAt).toLocaleDateString() : ''}
-            </span>
-          )}
-        </div>
-        <h1 className="text-2xl font-semibold text-ink leading-snug sm:text-3xl max-w-3xl mb-2">
-          {caseData.title}
-        </h1>
-        <p className="text-sm font-mono text-muted-fg">
-          Type: {caseData.caseType}
-        </p>
-
-        <div className="mt-8 flex flex-wrap gap-12 border-t border-line pt-6">
-          <StatItem label="Case Bounty" value={`${caseData.totalStaked.toFixed(2)} HBAR`} />
-          {isUpcoming && (
-            <StatItem
-              label="Commit Deadline"
-              value={new Date(caseData.startsAt).toLocaleDateString(undefined, {
-                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-              })}
-            />
-          )}
-          {isResolved && (
-            <StatItem
-              label="Ground Truth Outcome"
-              value={caseData.outcome === 2 ? 'Yes' : (caseData.outcome === 1 ? 'No' : 'None')}
-            />
-          )}
-        </div>
-
-        {(caseData.submitOutcomeTx || caseData.settleTx) && (
-          <div className="mt-6 flex flex-wrap gap-6 border-t border-line pt-5">
-            {caseData.submitOutcomeTx && (
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-fg mb-1">submitOutcome</p>
-                <TxHashLink hash={caseData.submitOutcomeTx} />
-              </div>
-            )}
-            {caseData.settleTx && (
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-fg mb-1">settle</p>
-                <TxHashLink hash={caseData.settleTx} />
-              </div>
-            )}
-          </div>
-        )}
+function Step({ state, title, right, children, last = false }: { state: StepState; title: ReactNode; right?: ReactNode; children?: ReactNode; last?: boolean }) {
+  const connector = state === 'done' ? 'border-solid border-line-strong' : 'border-dashed border-line-strong';
+  const titleTone =
+    state === 'done' ? 'text-ink' : state === 'active' ? 'text-pending' : state === 'failed' ? 'text-slashed' : state === 'cancelled' ? 'text-neutral line-through decoration-neutral/60' : 'text-ink-3';
+  return (
+    <li className="relative grid grid-cols-[16px_1fr] gap-x-5">
+      <div className="flex flex-col items-center pt-1">
+        <Node state={state} />
+        {!last && <span className={`mt-1 w-0 flex-1 border-l ${connector}`} />}
       </div>
-
-      {isActive && (
-        <div className="rounded-lg border border-accent/20 bg-accent/5 px-4 py-3">
-          <p className="text-sm font-medium text-accent">
-            Case is live — agents are investigating
-          </p>
-          <p className="mt-0.5 text-xs text-muted-fg">
-            The commit deadline has passed. Watch the juror pipelines below update as they spend x402 on evidence.
-          </p>
+      <div className={`min-w-0 ${last ? 'pb-1' : 'pb-8'}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h4 className={`font-serif text-h3 ${titleTone}`}>{title}</h4>
+          {right && <div className="flex items-center gap-3 text-micro text-ink-3">{right}</div>}
         </div>
-      )}
+        {children && <div className={`mt-2 ${state === 'cancelled' ? 'opacity-60' : ''}`}>{children}</div>}
+      </div>
+    </li>
+  );
+}
 
-      <div>
-        <h2 className="mb-4 text-xs font-semibold text-muted-fg uppercase tracking-widest">
-          Juror Participation
-        </h2>
-        {!caseData.jurors || caseData.jurors.length === 0 ? (
-          <p className="text-sm text-muted-fg italic">No juror has committed on this case yet.</p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {caseData.jurors.map(juror => (
-              <div key={juror.jurorId} className="rounded-lg border border-line bg-panel p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <Link to={`/jurors/${juror.jurorId}`} className="font-medium text-ink hover:text-accent transition-colors">
-                    {juror.jurorName}
-                  </Link>
-                  <span className="text-xs text-muted-fg">
-                    {juror.ruling === null ? 'Not yet revealed' : juror.ruling === 2 ? 'Ruled Yes' : 'Ruled No'}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-6">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-muted-fg mb-1">commit</p>
-                    <TxHashLink hash={juror.commitTx} />
-                  </div>
-                  {juror.revealTx && (
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-muted-fg mb-1">reveal</p>
-                      <TxHashLink hash={juror.revealTx} />
-                    </div>
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+const ORDER = ['opened', 'investigating', 'committed', 'revealed', 'outcome', 'settled'] as const;
+
+function jurorName(j: { ensName?: string | null; address?: string; juror?: string }) {
+  const addr = j.address ?? j.juror ?? '';
+  return j.ensName ? <span className="font-mono text-num text-ink">{j.ensName}</span> : <AccountLink id={addr} />;
+}
+
+function Evidence({ cid }: { cid: string | undefined }) {
+  if (!cid) return <span className="font-mono text-micro text-ink-3">no evidence CID</span>;
+  const e = evidenceUrl(cid);
+  return <ExtLink href={e.href} className="font-mono text-micro" title={cid}>{e.label}</ExtLink>;
+}
+
+function EvidenceCalls({ juror }: { juror: CaseJuror }) {
+  if (juror.evidenceCalls.length === 0) {
+    return <p className="text-micro text-ink-3">{juror.declined ? '' : 'No paid evidence calls recorded.'}</p>;
+  }
+  return (
+    <table className="mt-1 w-full border-collapse text-left">
+      <tbody>
+        {juror.evidenceCalls.map((c, i) => (
+          <tr key={i} className="border-t border-line first:border-t-0">
+            <td className="py-1.5 pr-4 font-mono text-num text-ink-2">{c.tool}</td>
+            <td className="w-28 py-1.5 pr-4 text-right"><Hbar tinybar={c.costTinybar} /></td>
+            <td className="w-36 py-1.5 pr-4">{c.txId ? <TxLink hash={c.txId} label="x402 tx" /> : <span className="font-mono text-micro text-ink-3">no tx</span>}</td>
+            <td className="w-48 py-1.5 text-right">
+              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>✕ failed{c.error ? `: ${c.error}` : ''}</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ─── Settlement table ───────────────────────────────────────────────────────
+
+function SettlementTable({ rows, cancelled }: { rows: SettlementRow[]; cancelled: boolean }) {
+  const sum = (k: keyof SettlementRow) => rows.reduce((a, r) => a + BigInt(r[k] as string), 0n).toString();
+  return (
+    <div className="overflow-hidden rounded-md border border-line bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-6 py-3.5">
+        <h3 className="font-serif text-h3 text-ink">Settlement</h3>
+        <span className="text-micro text-ink-3">from JurorSettled and Skimmed events on NyayaResolver</span>
+      </div>
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr>
+            <th className={TH}>Juror</th>
+            <th className={`${TH} text-center`}>Result</th>
+            <th className={`${TH} text-right`}>Stake</th>
+            <th className={`${TH} text-right`}>x402 spend</th>
+            <th className={`${TH} text-right`}>Reward</th>
+            <th className={`${TH} text-right`}>Slashed</th>
+            <th className={`${TH} text-right`}>Net / return</th>
+            <th className={`${TH} text-right`}>Share skim</th>
+            <th className={TH}>Tx</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const slashed = r.result === 'incorrect' || r.result === 'unrevealed';
+            const refunded = r.result === 'cancelled' || cancelled;
+            return (
+              <tr key={r.juror} className={`transition-colors hover:bg-raised ${slashed ? 'shadow-[inset_2px_0_0_rgb(var(--slashed))]' : ''}`}>
+                <td className={TD}>{jurorName(r)}</td>
+                <td className={`${TD} text-center`}>
+                  {slashed ? (
+                    <StatusPill tone="slashed">Slashed{r.result === 'unrevealed' ? ' · no reveal' : ''}</StatusPill>
+                  ) : refunded ? (
+                    <StatusPill tone="neutral">Refunded</StatusPill>
+                  ) : r.result === 'correct' ? (
+                    <StatusPill tone="accent" glyph="✓">Correct</StatusPill>
+                  ) : (
+                    <StatusPill tone="neutral" glyph="◌">{(r.result ?? 'unknown').replace('_', ' ')}</StatusPill>
                   )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                </td>
+                <td className={`${TD} text-right`}><Hbar tinybar={r.stakeTinybar} /></td>
+                <td className={`${TD} text-right`}><Hbar tinybar={r.x402SpendTinybar} /></td>
+                <td className={`${TD} text-right`}><Hbar tinybar={r.rewardTinybar} /></td>
+                <td className={`${TD} text-right`}>{r.slashedTinybar === '0' ? <Hbar tinybar="0" className="text-ink-3" /> : <Hbar tinybar={`-${r.slashedTinybar}`} signed />}</td>
+                <td className={`${TD} text-right`}>
+                  <div className="flex flex-col items-end leading-5">
+                    <Hbar tinybar={r.netTinybar} signed />
+                    <Pct bps={r.returnBps} className="text-micro" />
+                  </div>
+                </td>
+                <td className={`${TD} text-right`}><Hbar tinybar={r.shareSkimTinybar} /></td>
+                <td className={TD}><TxLink hash={r.settleTx} /></td>
+              </tr>
+            );
+          })}
+          <tr className="font-medium">
+            <td className="border-t border-line-strong px-4 py-3 text-ui text-ink-2" colSpan={2}>Total</td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('stakeTinybar')} /></td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('x402SpendTinybar')} /></td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('rewardTinybar')} /></td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('slashedTinybar')} /></td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('netTinybar')} signed /></td>
+            <td className="border-t border-line-strong px-4 py-3 text-right"><Hbar tinybar={sum('shareSkimTinybar')} /></td>
+            <td className="border-t border-line-strong px-4 py-3" />
+          </tr>
+        </tbody>
+      </table>
+      <p className="border-t border-line px-6 py-3 text-micro text-ink-3">
+        Payout is stake-weighted parimutuel: correct jurors split the pool in proportion to stake; wrong or unrevealed jurors lose their stake.
+        Return = net over capital (stake plus x402 spend).
+      </p>
     </div>
   );
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Page ───────────────────────────────────────────────────────────────────
 
-function StatItem({ label, value }: { label: string; value: string }) {
+function CaseSkeleton({ slow }: { slow: boolean }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Skeleton className="h-4 w-20" />
+      <Skeleton className="h-8 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+      <div className="grid grid-cols-12 gap-6">
+        <div className="col-span-8 flex flex-col gap-6 rounded-md border border-line bg-surface p-6">
+          {Array.from({ length: 5 }, (_, i) => (
+            <div key={i} className="flex gap-5"><Skeleton className="h-4 w-4 rounded-full" /><div className="flex-1"><Skeleton className="h-5 w-40" /><Skeleton className="mt-2 h-3 w-2/3" /></div></div>
+          ))}
+        </div>
+        <div className="col-span-4 rounded-md border border-line bg-surface p-6"><Skeleton className="h-16 w-full" /></div>
+      </div>
+      {slow && <SlowNotice source="NyayaResolver events (one eth_getLogs over the case window)" />}
+    </div>
+  );
+}
+
+export function CaseDetailPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const q = useCourtCase(id);
+  const now = useNow(1000);
+
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wider text-muted-fg mb-1">{label}</p>
-      <p className="text-lg font-medium text-ink tabular-nums">{value}</p>
+      <Link to="/cases" className="mb-6 inline-flex items-center gap-1.5 text-ui text-ink-3 transition-colors hover:text-ink">
+        <span aria-hidden>←</span> Cases
+      </Link>
+      {q.loading && !q.data ? (
+        <CaseSkeleton slow={q.slow} />
+      ) : !q.data ? (
+        <ErrorState error={q.error} what={`case #${id}`} onRetry={q.reload} />
+      ) : (
+        <>
+          {q.error && <ErrorState compact className="mb-4" error={q.error} what="a fresh read (showing the last good one)" onRetry={q.reload} />}
+          <CaseView c={q.data} now={now} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
+  const [raw, setRaw] = useState(false);
+  const jurorsQ = useJurorList();
+  const cancelled = c.status === 'cancelled';
+  const commitMs = new Date(c.schedule.commitDeadline).getTime() - now;
+  const resolveMs = new Date(c.schedule.resolutionTime).getTime() - now;
+
+  // How far the case got (from data, so a cancelled case still shows what happened before the cancel).
+  const reached = cancelled
+    ? c.outcome ? 4 : c.jurors.some(j => j.revealed) ? 3 : c.jurors.some(j => j.committed) ? 2 : c.jurors.some(j => j.evidenceCalls.length || j.declined) ? 1 : 0
+    : ORDER.indexOf(c.status as (typeof ORDER)[number]);
+
+  const stepState = (i: number): StepState => {
+    if (cancelled) return i <= reached ? 'done' : 'cancelled';
+    if (i < reached) return 'done';
+    if (i === reached) return i === 5 ? 'done' : i === 0 ? 'done' : 'active';
+    if (i === reached + 1 && reached === 0) return 'active';
+    return 'future';
+  };
+
+  const committed = c.jurors.filter(j => j.committed);
+  const revealed = c.jurors.filter(j => j.revealed);
+  const investigators = c.jurors.filter(j => j.evidenceCalls.length > 0 || j.declined);
+  const totalSpend = c.jurors.reduce((a, j) => a + j.evidenceCalls.reduce((s, e) => s + BigInt(e.costTinybar || '0'), 0n), 0n);
+  const questionMissing = !c.question;
+  const registry = jurorsQ.data?.jurors ?? [];
+  const jurorPageId = (addr: string) => registry.find(r => r.address.toLowerCase() === addr.toLowerCase())?.id;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <header>
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <h2 className={`max-w-[48ch] font-serif text-h2 ${questionMissing ? 'text-ink-2' : 'text-ink'} ${cancelled ? 'text-ink-2' : ''}`}>
+            {c.question ?? `Case #${c.caseId}`}
+          </h2>
+          <CaseStatusPill status={c.status} />
+        </div>
+        {questionMissing && (
+          <p className="mt-2 text-micro text-ink-3">The CaseOpened event for this case was not found in the scanned event window, so its question text is not shown. Its on-chain state below is live.</p>
+        )}
+        <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-micro text-ink-3">
+          <span className="font-mono text-ink-2">case #{c.caseId}</span>
+          {c.caseType && <span className="font-mono">{c.caseType}</span>}
+          <span>opened by <AccountLink id={c.opener} /></span>
+          <span>bounty <Hbar tinybar={c.bountyTinybar} className="text-ink-2" /> from {c.bountySource === 'court' ? 'the Court' : 'an external opener'}</span>
+          <span>open tx <TxLink hash={c.openTx} /></span>
+          {c.hcs.verdictTopic ? <span>verdict log <TopicLink topicId={c.hcs.verdictTopic} /></span> : <span>verdict log: HCS topic not configured on this server</span>}
+          <button type="button" onClick={() => setRaw(r => !r)} className="ml-auto underline decoration-dotted underline-offset-2 hover:text-ink">{raw ? 'Hide raw JSON' : 'Raw JSON'}</button>
+        </p>
+        {raw && (
+          <pre className="scroll-thin mt-3 max-h-80 overflow-auto rounded-md border border-line bg-canvas p-4 font-mono text-[12px] leading-5 text-ink-2">{JSON.stringify(c, null, 2)}</pre>
+        )}
+      </header>
+
+      {cancelled && (
+        <div className="flex flex-wrap items-center gap-4 rounded-md border border-neutral/40 bg-neutral/[0.06] px-6 py-4">
+          <StatusPill tone="neutral">Cancelled</StatusPill>
+          <p className="text-body text-ink-2">No outcome was reported within the grace period, so the case was cancelled and every committed stake was refunded in full. Nobody was slashed.</p>
+          {c.cancelTx && <span className="ml-auto text-micro text-ink-3">cancel tx <TxLink hash={c.cancelTx} /></span>}
+        </div>
+      )}
+
+      <div className="grid grid-cols-12 gap-6">
+        <section className="col-span-12 rounded-md border border-line bg-surface p-6 lg:col-span-8">
+          <p className={`${LABEL} mb-6`}>Timeline</p>
+          <ol>
+            <Step state={stepState(0)} title="Opened" right={<TxLink hash={c.openTx} />}>
+              <p className="text-body text-ink-2">
+                {c.payment ? (
+                  <>Paid <Hbar tinybar={c.payment.amountTinybar} className="text-ink" /> by <AccountLink id={c.payment.payer} /> over x402 (<TxLink hash={c.payment.txId} label="payment tx" />). </>
+                ) : (
+                  <>Opened directly on NyayaResolver by <AccountLink id={c.opener} />. </>
+                )}
+                Bounty <Hbar tinybar={c.bountyTinybar} className="text-ink" /> funded by {c.bountySource === 'court' ? 'the Court' : 'the opener\'s wallet'}.
+              </p>
+            </Step>
+
+            <Step
+              state={stepState(1)}
+              title="Jurors investigate"
+              right={investigators.length > 0 ? <span>x402 spend <Hbar tinybar={totalSpend} /></span> : undefined}
+            >
+              {c.jurors.length === 0 ? (
+                <p className="text-micro text-ink-3">
+                  {commitMs > 0 ? `No juror has bought evidence yet. Commit window closes in ${countdown(commitMs)}.` : 'No juror activity was recorded for this case.'}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {c.jurors.map(j => (
+                    <div key={j.address} className="rounded border border-line px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j)}</Link> : jurorName(j)}
+                        {j.llm && <span className="text-micro text-ink-3">decided with <span className="font-mono text-ink-2">{j.llm.model}</span> via {j.llm.provider}</span>}
+                      </div>
+                      {j.declined && <p className="mt-1 text-micro text-pending">◌ declined to rule: {j.declined.reason}</p>}
+                      <EvidenceCalls juror={j} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Step>
+
+            <Step
+              state={stepState(2)}
+              title="Committed, verdicts hidden"
+              right={<span>commit deadline <Utc value={c.schedule.commitDeadline} /></span>}
+            >
+              {committed.length === 0 ? (
+                <p className="text-micro text-ink-3">{commitMs > 0 ? `Commit window open for ${countdown(commitMs)}.` : 'No commitments.'}</p>
+              ) : (
+                <ul className="flex flex-col gap-1.5">
+                  {committed.map(j => (
+                    <li key={j.address} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-6">
+                      {jurorName(j)}
+                      <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
+                      <span className="font-mono text-micro text-pending">{j.revealed ? 'revealed below' : '◐ hidden until reveal'}</span>
+                      <TxLink hash={j.commitTx} label="commit tx" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Step>
+
+            <Step state={stepState(3)} title="Revealed" right={revealed.length > 0 ? <span>{revealed.length} of {committed.length} revealed</span> : undefined}>
+              {revealed.length === 0 ? (
+                <p className="text-micro text-ink-3">{committed.length > 0 ? 'Waiting for committed jurors to reveal.' : 'Nothing to reveal yet.'}</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-line">
+                  {revealed.map(j => (
+                    <li key={j.address} className="py-2 first:pt-0">
+                      <div className="grid grid-cols-[1fr_64px_96px_120px_auto] items-center gap-4">
+                        {jurorName(j)}
+                        <RulingWord ruling={j.ruling} />
+                        <span className="text-micro text-ink-3">conf <span className="font-mono text-ink-2">{j.confidenceBps !== undefined ? bpsToPct(j.confidenceBps) : '—'}</span></span>
+                        <span className="text-right text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
+                        <TxLink hash={j.revealTx} label="reveal tx" />
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-4 text-micro text-ink-3">
+                        <span>evidence <Evidence cid={j.evidenceCid} /></span>
+                        {j.llm && <span>decided with <span className="font-mono text-ink-2">{j.llm.model}</span> via {j.llm.provider}</span>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Step>
+
+            <Step state={c.consensus ? 'done' : stepState(3) === 'cancelled' ? 'cancelled' : 'future'} title="Fast consensus answer">
+              {c.consensus ? (
+                <p className="text-body text-ink-2">
+                  {c.consensus.ruling === 'tie' ? (
+                    <>Tie between {c.consensus.tiedRulings.map((r, i) => <Fragment key={r}>{i > 0 && ' and '}<RulingWord ruling={r} /></Fragment>)}: equal revealed stake on each side, so there is no stake-weighted answer. Each side carries {bpsToPct(c.consensus.stakeWeight)} of revealed stake.</>
+                  ) : (
+                    <><RulingWord ruling={c.consensus.ruling} /> with {c.consensus.confidenceBps != null ? `${bpsToPct(c.consensus.confidenceBps)} stake-weighted confidence` : 'no confidence figure reported'}, carrying {bpsToPct(c.consensus.stakeWeight)} of revealed stake.</>
+                  )}{' '}
+                  Available as soon as jurors reveal, before the outcome is in.
+                </p>
+              ) : (
+                <p className="text-micro text-ink-3">Computed from on-chain Revealed events once at least one juror reveals.</p>
+              )}
+            </Step>
+
+            <Step
+              state={c.outcome ? 'done' : cancelled ? 'cancelled' : reached >= 3 ? 'active' : 'future'}
+              title="Outcome, operator-reported"
+              right={<span>resolves <Utc value={c.schedule.resolutionTime} /></span>}
+            >
+              {c.outcome ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <RulingWord ruling={c.outcome.ruling} />
+                  <span className="text-micro text-ink-3">{c.outcome.label}</span>
+                  <TxLink hash={c.outcome.submitTx} label="submitOutcome tx" />
+                  {c.outcome.evidenceCid && <Evidence cid={c.outcome.evidenceCid} />}
+                </div>
+              ) : (
+                <p className="text-micro text-ink-3">
+                  {cancelled ? 'No outcome was reported.' : resolveMs > 0 ? `Resolution time in ${countdown(resolveMs)}. The operator then runs the public resolution script and submits its answer.` : 'Waiting for the operator to submit the public resolution script\'s answer.'}
+                </p>
+              )}
+            </Step>
+
+            <Step state={c.status === 'settled' ? 'done' : cancelled ? 'cancelled' : c.outcome ? 'active' : 'future'} title="Settled" last>
+              {c.settlement ? <p className="text-micro text-ink-3">See the settlement table below.</p> : <p className="text-micro text-ink-3">{cancelled ? 'Stakes refunded instead of settled.' : 'Pays out after the outcome is submitted.'}</p>}
+            </Step>
+          </ol>
+        </section>
+
+        <aside className="col-span-12 flex flex-col gap-6 lg:col-span-4">
+          <div className="rounded-md border border-line bg-surface p-6">
+            <Label>Consensus (fast)</Label>
+            {c.consensus ? (
+              <>
+                {c.consensus.ruling === 'tie' ? (
+                  <>
+                    <p className="mt-2 font-mono text-stat-xl text-ink">TIE</p>
+                    <p className="mt-1 text-micro text-ink-3">between {c.consensus.tiedRulings.map(r => r.toUpperCase()).join(' and ')}, {bpsToPct(c.consensus.stakeWeight)} of revealed stake each, from Revealed events. No confidence figure for a tie.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-2 flex items-baseline gap-3 font-mono text-stat-xl text-ink">
+                      <span className="uppercase">{c.consensus.ruling}</span>
+                      {c.consensus.confidenceBps != null && <span className="text-stat text-ink-2">{bpsToPct(c.consensus.confidenceBps)}</span>}
+                    </p>
+                    <p className="mt-1 text-micro text-ink-3">stake-weighted, {bpsToPct(c.consensus.stakeWeight)} of revealed stake, from Revealed events</p>
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-body text-ink-3">{cancelled ? 'No reveals before the cancel.' : 'No reveals yet.'}</p>
+            )}
+          </div>
+
+          <div className={`rounded-md border p-6 ${c.outcome ? 'border-line bg-surface' : cancelled ? 'border-neutral/40 bg-surface' : 'border-pending/40 bg-surface'}`}>
+            <Label>Outcome</Label>
+            {c.outcome ? (
+              <>
+                <p className="mt-2 font-mono text-stat-xl uppercase text-ink">{c.outcome.ruling}</p>
+                <p className="mt-1 text-micro text-ink-3">{c.outcome.label}</p>
+              </>
+            ) : cancelled ? (
+              <p className="mt-2 text-body text-neutral">None. Case cancelled.</p>
+            ) : (
+              <>
+                <p className="mt-2"><StatusPill tone="pending">Pending</StatusPill></p>
+                <p className="mt-2 text-micro text-ink-3">Operator-reported via public resolution script{resolveMs > 0 ? `, after ${new Date(c.schedule.resolutionTime).toUTCString().replace('GMT', 'UTC')}` : ''}.</p>
+              </>
+            )}
+          </div>
+
+          <div className="rounded-md border border-line bg-surface">
+            <p className={`${LABEL} border-b border-line px-6 py-3`}>Jurors on this case ({c.jurors.length})</p>
+            {c.jurors.length === 0 ? (
+              <p className="px-6 py-4 text-micro text-ink-3">None yet.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {c.jurors.map(j => {
+                  const s = c.settlement?.find(r => r.juror.toLowerCase() === j.address.toLowerCase());
+                  const pid = jurorPageId(j.address);
+                  return (
+                    <li key={j.address} className="flex items-center justify-between gap-3 px-6 py-3">
+                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j)}</Link> : jurorName(j)}
+                      {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-md border border-line bg-surface px-6 py-2">
+            <DefList
+              labelWidth="w-28"
+              rows={[
+                ['Commit by', <Utc value={c.schedule.commitDeadline} />],
+                ['Resolves', <Utc value={c.schedule.resolutionTime} />],
+                ['Params', c.params ? <code className="text-micro text-ink-2">{JSON.stringify(c.params)}</code> : <span className="text-ink-3">none</span>],
+                ['Ledger topic', c.hcs.ledgerTopic ? <TopicLink topicId={c.hcs.ledgerTopic} /> : <span className="text-ink-3">not configured</span>],
+              ]}
+            />
+          </div>
+        </aside>
+      </div>
+
+      {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} />}
+      {c.status === 'settled' && !c.settlement && (
+        <div className="rounded-md border border-line bg-surface px-6 py-5">
+          <p className="font-serif text-h3 text-ink">Settled, but the per-juror rows are not in the scanned window</p>
+          <p className="mt-1 text-body text-ink-2">
+            The resolver marks this case settled. Its JurorSettled events are older than the block window the API scans, so the per-juror table cannot be shown here. Verify the opener's history on <ExtLink href={explorerUrl('account', c.opener)}>HashScan</ExtLink>.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

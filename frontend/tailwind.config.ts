@@ -1,42 +1,68 @@
 import type { Config } from 'tailwindcss';
 
+// Tokens from docs/design/DESIGN.md §2 ("a courtroom with a trading terminal"). Colours are CSS variables
+// (space-separated RGB in styles.css) so `/<alpha-value>` works everywhere.
+const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Space Grotesk', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['Newsreader', 'ui-serif', 'Georgia', 'serif'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
+      fontSize: {
+        display: ['56px', { lineHeight: '60px', letterSpacing: '-0.02em', fontWeight: '500' }],
+        h1: ['40px', { lineHeight: '44px', letterSpacing: '-0.015em', fontWeight: '500' }],
+        h2: ['28px', { lineHeight: '34px', fontWeight: '500' }],
+        h3: ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'stat-xl': ['40px', { lineHeight: '44px', fontWeight: '500' }],
+        stat: ['24px', { lineHeight: '32px', fontWeight: '500' }],
+        body: ['15px', { lineHeight: '24px' }],
+        ui: ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        num: ['13px', { lineHeight: '20px' }],
+        label: ['11px', { lineHeight: '16px', letterSpacing: '0.08em', fontWeight: '500' }],
+        micro: ['12px', { lineHeight: '16px' }],
       },
       colors: {
-        // ─── Design system tokens (brief §7) ─────────────────────────────────
-        canvas:   'rgb(var(--color-canvas) / <alpha-value>)',
-        ink:      'rgb(var(--color-ink) / <alpha-value>)',
-        'muted-fg': 'rgb(var(--color-muted-fg) / <alpha-value>)',
-        line:     'rgb(var(--color-line) / <alpha-value>)',
-        panel:    'rgb(var(--color-panel) / <alpha-value>)',
-        muted:    'rgb(var(--color-muted) / <alpha-value>)',
-        accent:   'rgb(var(--color-accent) / <alpha-value>)',
-        correct:  'rgb(var(--color-correct) / <alpha-value>)',
-        incorrect:'rgb(var(--color-incorrect) / <alpha-value>)',
-        // ─── Legacy compat ───────────────────────────────────────────────────
-        primary:  'rgb(var(--color-primary) / <alpha-value>)',
-        'primary-foreground': 'rgb(var(--color-primary-foreground) / <alpha-value>)',
-        success:  'rgb(var(--color-success) / <alpha-value>)',
-        danger:   'rgb(var(--color-danger) / <alpha-value>)',
-        highlight: '#fdca40',
-        vintage:  'rgb(var(--color-vintage) / <alpha-value>)',
-      },
-      boxShadow: {
-        soft: '0 1px 3px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.04)',
+        canvas: v('canvas'),
+        surface: v('surface'),
+        raised: v('raised'),
+        line: { DEFAULT: v('line'), strong: v('line-strong') },
+        ink: { DEFAULT: v('ink'), 2: v('ink-2'), 3: v('ink-3') },
+        accent: v('accent'),
+        'on-accent': v('on-accent'),
+        pending: v('pending'),
+        'on-pending': v('on-pending'),
+        slashed: v('slashed'),
+        'on-slashed': v('on-slashed'),
+        neutral: v('neutral'),
+        // Aliases kept so the juror pages (revamped later) render with the new palette.
+        'muted-fg': v('ink-3'),
+        panel: v('surface'),
+        muted: v('raised'),
+        correct: v('accent'),
+        incorrect: v('slashed'),
+        primary: v('accent'),
+        'primary-foreground': v('on-accent'),
+        success: v('accent'),
+        danger: v('slashed'),
       },
       borderRadius: {
-        DEFAULT: '0.5rem',
-        md: '0.5rem',
-        lg: '0.625rem',
-        xl: '0.75rem',
-        '2xl': '1rem',
+        DEFAULT: '4px',
+        sm: '4px',
+        md: '8px',
+        lg: '8px',
+        xl: '8px',
+        '2xl': '8px',
       },
+      boxShadow: {
+        pop: '0 8px 24px rgb(0 0 0 / 0.5)',
+      },
+      maxWidth: { content: '1280px' },
     },
   },
   plugins: [],

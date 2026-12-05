@@ -8,6 +8,8 @@ import { CasesPage } from './components/cases-page';
 import { CaseDetailPage } from './components/case-detail-page';
 import { MyPositionsPage } from './components/my-positions-page';
 import { DemoTriggerPage } from './components/demo-trigger-page';
+import { HirePage } from './components/hire-page';
+import { LedgerPage } from './components/ledger-page';
 import { Button } from './components/ui';
 
 // ─── Error boundary ───────────────────────────────────────────────────────────
@@ -43,6 +45,8 @@ export function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/jurors" element={<JurorsPage />} />
           <Route path="/jurors/:id" element={<JurorDetailPage />} />
+          <Route path="/hire" element={<HirePage />} />
+          <Route path="/ledger" element={<LedgerPage />} />
           <Route path="/cases" element={<CasesPage />} />
           <Route path="/cases/:id" element={<CaseDetailPage />} />
           <Route path="/my-positions" element={<MyPositionsPage />} />

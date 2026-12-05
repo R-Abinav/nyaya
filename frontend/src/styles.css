@@ -2,128 +2,116 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ─── Design tokens ──────────────────────────────────────────────────────────── */
+/* ─── Design tokens (docs/design/DESIGN.md §2.1, contrast-checked) ───────────── */
 :root {
-  --color-canvas: 15 23 42;         /* slate-900 */
-  --color-ink: 248 250 252;         /* slate-50 */
-  --color-muted-fg: 148 163 184;    /* slate-400 */
-  --color-line: 248 250 252 / 0.1;
-  --color-panel: 30 41 59;          /* slate-800 */
-  --color-muted: 248 250 252 / 0.05;
-  --color-accent: 56 189 248;       /* sky-400 */
-  --color-correct: 52 211 153;      /* emerald-400 */
-  --color-incorrect: 248 113 113;   /* red-400 */
-  /* Legacy compat */
-  --color-primary: 56 189 248;
-  --color-primary-foreground: 15 23 42;
-  --color-success: 52 211 153;
-  --color-danger: 248 113 113;
-  --color-highlight: 253 202 64;
-  --color-vintage: 56 189 248;
-}
-
-.dark {
-  --color-canvas: 17 17 20;
-  --color-ink: 240 240 238;
-  --color-muted-fg: 120 120 115;
-  --color-line: 240 240 238 / 0.1;
-  --color-panel: 26 26 30;
-  --color-muted: 240 240 238 / 0.06;
-  /* Legacy compat */
-  --color-primary: 129 140 248;
-  --color-primary-foreground: 17 17 20;
-  --color-success: 74 148 124;
-  --color-danger: 200 100 88;
+  --canvas: 11 13 16;        /* #0B0D10 page */
+  --surface: 18 21 26;       /* #12151A panels */
+  --raised: 25 29 36;        /* #191D24 hover, inputs */
+  --line: 37 42 51;          /* #252A33 hairlines */
+  --line-strong: 52 58 70;   /* #343A46 input borders */
+  --ink: 236 231 220;        /* #ECE7DC parchment, text-1 */
+  --ink-2: 164 171 184;      /* #A4ABB8 text-2 */
+  --ink-3: 130 138 153;      /* #828A99 text-3 */
+  --accent: 63 214 176;      /* #3FD6B0 verdigris: live, money in, correct */
+  --on-accent: 6 35 27;
+  --pending: 240 180 67;     /* #F0B443 amber: committed, awaiting */
+  --on-pending: 42 28 2;
+  --slashed: 242 87 92;      /* #F2575C red: slashed, failed, rejected only */
+  --on-slashed: 43 7 8;
+  --neutral: 138 145 158;    /* #8A919E cancelled, retired */
+  color-scheme: dark;
 }
 
 /* ─── Base ───────────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 
-html {
-  font-feature-settings: "cv01", "cv02", "cv03", "ss01";
-  scroll-behavior: smooth;
-}
+html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  background: rgb(var(--color-canvas));
-  color: rgb(var(--color-ink));
+  font-size: 15px;
+  line-height: 24px;
+  background: rgb(var(--canvas));
+  color: rgb(var(--ink));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4, h5, h6, .font-serif {
-  font-family: 'Playfair Display', ui-serif, Georgia, serif;
+h1, h2, h3, .font-serif {
+  font-family: 'Newsreader', ui-serif, Georgia, serif;
+  font-optical-sizing: auto;
 }
 
 button, input, textarea, select { font: inherit; }
 
-/* ─── Focus visible ─────────────────────────────────────────────────────────── */
+.tnum, .font-mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+::selection { background: rgb(var(--accent) / 0.25); }
+
+/* ─── Focus ─────────────────────────────────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid rgb(var(--color-accent));
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }
 
-/* ─── Reduced motion ────────────────────────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+/* ─── Links that leave the site: text-2, dotted underline, accent on hover ──── */
+.link-ext {
+  color: rgb(var(--ink-2));
+  text-decoration: underline dotted rgb(var(--ink-3));
+  text-underline-offset: 3px;
+  transition: color 150ms ease-out;
 }
+.link-ext:hover { color: rgb(var(--accent)); text-decoration-color: rgb(var(--accent)); }
+
+/* ─── Motion ────────────────────────────────────────────────────────────────── */
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--accent) / 0.55); }
+  60% { box-shadow: 0 0 0 5px rgb(var(--accent) / 0); }
+}
+.live-dot { animation: live-pulse 1.8s ease-out infinite; }
+
+@keyframes pending-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--pending) / 0.5); }
+  60% { box-shadow: 0 0 0 5px rgb(var(--pending) / 0); }
+}
+.pending-dot { animation: pending-pulse 1.8s ease-out infinite; }
 
 @keyframes step-pulse {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgb(var(--color-accent) / 0.4); }
-  50% { opacity: 0.85; box-shadow: 0 0 0 6px rgb(var(--color-accent) / 0); }
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgb(var(--accent) / 0.4); }
+  50% { opacity: 0.85; box-shadow: 0 0 0 6px rgb(var(--accent) / 0); }
 }
+.step-node-active { animation: step-pulse 1.8s ease-in-out infinite; }
 
-.step-node-active {
-  animation: step-pulse 1.8s ease-in-out infinite;
-}
+@keyframes flash-up { from { color: rgb(var(--accent)); } }
+@keyframes flash-down { from { color: rgb(var(--slashed)); } }
+.flash-up { animation: flash-up 600ms ease-out; }
+.flash-down { animation: flash-down 600ms ease-out; }
+
+@keyframes row-in { from { background: rgb(var(--accent) / 0.08); } }
+.row-new { animation: row-in 1.2s ease-out; }
 
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-
-.animate-in {
-  animation: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
+.animate-in { animation: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @keyframes shimmer {
   0% { transform: translateX(-150%); }
   100% { transform: translateX(350%); }
 }
-
-.animate-shimmer {
-  animation: shimmer 1.5s infinite linear;
-}
-
-@keyframes sweep {
-  from { transform: translateX(-150%) skewX(-20deg); }
-  to { transform: translateX(150%) skewX(-20deg); }
-}
-
-.animate-sweep {
-  animation: sweep 1.5s infinite;
-}
-
-/* Base stagger delays for elements with .animate-in */
-.delay-100 { animation-delay: 100ms; opacity: 0; fill-mode: both; }
-.delay-200 { animation-delay: 200ms; opacity: 0; fill-mode: both; }
-.delay-300 { animation-delay: 300ms; opacity: 0; fill-mode: both; }
-.delay-400 { animation-delay: 400ms; opacity: 0; fill-mode: both; }
-.delay-500 { animation-delay: 500ms; opacity: 0; fill-mode: both; }
-.delay-600 { animation-delay: 600ms; opacity: 0; fill-mode: both; }
+.animate-shimmer { animation: shimmer 1.5s infinite linear; }
 
 @media (prefers-reduced-motion: reduce) {
-  .step-node-active { animation: none; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .live-dot, .pending-dot, .step-node-active, .animate-shimmer { animation: none; }
   .animate-in { animation: none; opacity: 1; transform: none; }
-  .animate-shimmer { animation: none; }
-  .animate-sweep { animation: none; opacity: 0; }
 }
 
-.perspective-1000 {
-  perspective: 1000px;
-}
+/* Scrollbars inside dense panels */
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }

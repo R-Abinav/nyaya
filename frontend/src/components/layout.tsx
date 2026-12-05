@@ -2,174 +2,153 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { formatUnits } from 'viem';
 import { useWallet, useHederaBalance } from '../lib/wallet';
-import { Button } from './ui';
+import { HEDERA_CHAIN_ID } from '../lib/chains';
+import { ChainBadge } from './kit';
 
+// The manual demo trigger (/admin/demo) is deliberately not in the nav: it stays reachable by URL only.
 const NAV_LINKS = [
-  ['/jurors', 'Jurors'],
+  ['/', 'Home'],
+  ['/hire', 'Hire the Court'],
   ['/cases', 'Cases'],
-  ['/my-positions', 'My Positions'],
+  ['/ledger', 'Ledger'],
+  ['/jurors', 'Jurors'],
+  ['/my-positions', 'My positions'],
 ] as const;
 
-// wagmi's useBalance returns {value: bigint, decimals, symbol} — no pre-formatted string (confirmed
-// against @wagmi/core's actual GetBalanceReturnType; earlier code assumed a `.formatted` field this
-// version doesn't have, which `tsc --noEmit` alone missed but the real project build (`tsc -b`) caught).
+// wagmi's useBalance returns {value, decimals}; the Hashio relay reports 18-decimal weibars.
 function formatHbarBalance(value: bigint, decimals: number): string {
   const num = Number(formatUnits(value, decimals));
-  return num < 0.001 && num > 0 ? '<0.001' : num.toFixed(3);
+  return num < 0.0001 && num > 0 ? '<0.0001' : num.toFixed(4);
 }
 
-function WalletWidget({ compact = false }: { compact?: boolean }) {
+function WalletWidget() {
   const { address, isConnected, isConnecting, isWrongNetwork, isSwitching, connect, disconnect, switchToHedera } = useWallet();
   const { balance, isLoading: balanceLoading } = useHederaBalance();
 
-  const shortAddress = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : null;
-
   if (!isConnected) {
     return (
-      <Button
-        className={compact ? 'w-full !rounded-full !min-h-0 !py-2 text-sm' : 'hidden sm:inline-flex !rounded-full !min-h-0 !py-1.5 !px-4 text-xs'}
+      <button
+        type="button"
         onClick={() => void connect()}
         disabled={isConnecting}
+        className="h-8 rounded-md border border-line-strong px-3 text-ui text-ink transition-colors hover:border-ink-3 hover:bg-raised disabled:opacity-50"
       >
         {isConnecting ? 'Connecting…' : 'Connect wallet'}
-      </Button>
+      </button>
     );
   }
 
   if (isWrongNetwork) {
     return (
-      <div className={compact ? 'flex flex-col gap-2' : 'hidden sm:flex items-center gap-2'}>
-        <span className="rounded-full bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-400">
-          Wrong network
-        </span>
-        <Button variant="ghost" className="!rounded-full text-xs !px-3 !min-h-0 !py-1.5" onClick={() => switchToHedera()} disabled={isSwitching}>
-          {isSwitching ? 'Switching…' : 'Switch to Hedera testnet'}
-        </Button>
-      </div>
+      <button
+        type="button"
+        onClick={() => switchToHedera()}
+        disabled={isSwitching}
+        className="h-8 rounded-md border border-pending/60 px-3 text-ui text-pending transition-colors hover:bg-pending/10"
+      >
+        {isSwitching ? 'Switching…' : 'Wrong network · switch to Hedera testnet'}
+      </button>
     );
   }
 
   return (
-    <div className={compact ? 'flex items-center justify-between' : 'hidden sm:flex items-center gap-1.5'}>
-      <div className="flex items-center gap-1.5 rounded-full bg-muted/60 px-1 py-1">
-        <span className="rounded-full px-3 py-1 font-mono text-xs text-muted-fg">
-          {shortAddress}
-        </span>
-        {/* Real HBAR balance, live via wagmi's balance hook against Hedera testnet — never a placeholder. */}
-        <span className="rounded-full bg-canvas px-3 py-1 font-mono text-xs text-ink tabular-nums">
-          {balanceLoading && !balance ? '…' : balance ? `${formatHbarBalance(balance.value, balance.decimals)} HBAR` : '—'}
-        </span>
-      </div>
-      <Button variant="ghost" className="!rounded-full text-xs !px-3 !min-h-0 !py-1.5" onClick={disconnect}>
+    <div className="flex h-8 items-center overflow-hidden rounded-md border border-line-strong">
+      <span className="px-3 font-mono text-num text-ink-2" title={address}>
+        <span className="text-ink-3">0x</span>
+        {address?.slice(2, 6)}…{address?.slice(-4)}
+      </span>
+      {/* Live HBAR balance from the Hedera testnet RPC via wagmi; never a placeholder. */}
+      <span className="border-l border-line-strong px-3 font-mono text-num text-ink tnum">
+        {balanceLoading && !balance ? '…' : balance ? formatHbarBalance(balance.value, balance.decimals) : '—'}
+        <span className="text-ink-3">ℏ</span>
+      </span>
+      <button type="button" onClick={disconnect} className="border-l border-line-strong px-3 text-micro text-ink-3 hover:bg-raised hover:text-ink" title="Disconnect wallet">
         Disconnect
-      </Button>
+      </button>
     </div>
   );
 }
 
 export function Layout() {
-  const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
-  // Close mobile menu on navigation
-  useEffect(() => setMenuOpen(false), [location.pathname]);
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `relative flex h-16 items-center px-3 text-ui transition-colors duration-150 ${
+      isActive ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-accent' : 'text-ink-3 hover:text-ink'
+    }`;
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      {/* Header — floating, detached from the viewport edges, no hard divider under it */}
-      <header className="sticky top-4 z-30 px-4 lg:px-8">
-        <div className="mx-auto flex max-w-6xl items-center justify-between rounded-full bg-panel/70 px-3 py-2 shadow-soft backdrop-blur-md">
-          {/* Wordmark */}
-          <NavLink
-            to="/"
-            className="flex items-center gap-2.5 pl-1.5 font-semibold tracking-tight hover:opacity-80 transition-opacity"
-          >
-            <img src="/logo-no-bg.png" alt="Nyaya Logo" className="h-7 w-7 object-contain" />
-            <span className="text-sm">
-              Nyaya<span className="text-accent">.</span>
-            </span>
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-content items-center gap-8 px-6 xl:px-0">
+          <NavLink to="/" className="flex items-center gap-2.5" aria-label="Nyaya home">
+            <img src="/logo-no-bg.png" alt="" className="h-6 w-6 object-contain" />
+            <span className="font-serif text-[22px] font-medium leading-none tracking-tight text-ink">Nyaya</span>
           </NavLink>
 
-          {/* Desktop nav */}
-          <nav className="hidden items-center gap-0.5 md:flex">
+          <nav className="hidden flex-1 items-center md:flex" aria-label="Main">
             {NAV_LINKS.map(([to, label]) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'text-ink bg-muted'
-                      : 'text-muted-fg hover:text-ink hover:bg-muted/60'
-                  }`
-                }
-              >
+              <NavLink key={to} to={to} end={to === '/'} className={linkClass}>
                 {label}
               </NavLink>
             ))}
           </nav>
 
-          {/* Wallet + mobile hamburger */}
-          <div className="flex items-center gap-1.5">
+          <div className="ml-auto hidden items-center gap-3 md:flex">
+            <ChainBadge chain="Hedera testnet" chainId={HEDERA_CHAIN_ID} />
             <WalletWidget />
-            <button
-              aria-label="Toggle navigation"
-              className="flex items-center justify-center rounded-full p-1.5 text-muted-fg hover:bg-muted hover:text-ink transition md:hidden"
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
-                {menuOpen ? (
-                  <path d="M2 2L16 16M16 2L2 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                ) : (
-                  <path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                )}
-              </svg>
-            </button>
           </div>
-        </div>
 
-        {/* Mobile menu — floats just under the pill, same detached treatment, no divider line */}
+          <button
+            type="button"
+            aria-label="Toggle navigation"
+            aria-expanded={menuOpen}
+            className="ml-auto rounded p-2 text-ink-3 hover:bg-raised hover:text-ink md:hidden"
+            onClick={() => setMenuOpen(o => !o)}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+              {menuOpen ? (
+                <path d="M3 3L15 15M15 3L3 15" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              ) : (
+                <path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              )}
+            </svg>
+          </button>
+        </div>
         {menuOpen && (
-          <div className="mx-auto mt-2 max-w-6xl rounded-3xl bg-panel/90 px-4 pb-4 pt-3 shadow-soft backdrop-blur-md md:hidden">
-            <nav className="flex flex-col gap-0.5">
+          <div className="border-t border-line px-6 pb-4 md:hidden">
+            <nav className="flex flex-col" aria-label="Main mobile">
               {NAV_LINKS.map(([to, label]) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  className={({ isActive }) =>
-                    `rounded-full px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                      isActive ? 'text-ink bg-muted' : 'text-muted-fg hover:text-ink'
-                    }`
-                  }
-                >
+                <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `py-2.5 text-ui ${isActive ? 'text-ink' : 'text-ink-3'}`}>
                   {label}
                 </NavLink>
               ))}
             </nav>
-            <div className="mt-3">
-              <WalletWidget compact />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <ChainBadge chain="Hedera testnet" chainId={HEDERA_CHAIN_ID} />
+              <WalletWidget />
             </div>
           </div>
         )}
       </header>
 
-      {/* Page */}
-      <main className="mx-auto max-w-6xl px-4 py-8 lg:px-8 lg:py-12 animate-in">
+      <main className="mx-auto max-w-content px-6 pb-24 pt-12 xl:px-0">
         <Outlet />
       </main>
 
-      {/* Footer — no divider, just a giant, quiet wordmark the way large sites sign off */}
-      <footer className="mx-auto max-w-6xl overflow-hidden px-4 pt-16 lg:px-8">
-        <p className="text-xs text-muted-fg">
-          Nyaya — buy shares in the AI juror you trust. Stakes and shares are on-chain; agents never hold funds.
-        </p>
-        <p
-          aria-hidden
-          className="-mb-6 -mt-2 select-none font-serif text-ink leading-none tracking-tighter opacity-[0.06] sm:-mb-10"
-          style={{ fontSize: 'min(20vw, 13rem)' }}
-        >
-          NYAYA
-        </p>
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-content flex-wrap items-center justify-between gap-4 px-6 py-6 text-micro text-ink-3 xl:px-0">
+          <p>
+            Money, stakes, shares and the Court ledger live on Hedera testnet. Juror identity lives in ENS on Sepolia. One operator key relays
+            public results between them; it is not a bridge.
+          </p>
+          <p>Outcomes are operator-reported via a public resolution script.</p>
+        </div>
       </footer>
     </div>
   );

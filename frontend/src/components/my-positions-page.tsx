@@ -5,7 +5,7 @@ import { useWallet } from '../lib/wallet';
 import { EmptyState, ErrorState, Spinner, Button } from './ui';
 
 /** Real ATS token balances for the connected wallet, read live off each juror's share token —
- *  never a hardcoded empty array. */
+ *  read from chain. */
 export function MyPositionsPage() {
   const { address, isConnected, isWrongNetwork, connect, switchToHedera, isSwitching, isConnecting } = useWallet();
   const { jurors, loading: jurorsLoading, error } = useJurorsMarket();

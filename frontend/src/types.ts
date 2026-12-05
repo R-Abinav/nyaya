@@ -74,7 +74,7 @@ export interface JurorReturnPoint {
 }
 
 /** Real chain config the frontend needs for wallet-signed transactions — GET /config/chain. Never
- *  hardcoded frontend-side; always fetched fresh from the same deployments file the backend reads. */
+ *  written into frontend source; always fetched fresh from the same deployments file the backend reads. */
 export interface ChainConfig {
   chainId: number;
   rpcUrl: string;

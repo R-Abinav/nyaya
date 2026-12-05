@@ -4,6 +4,7 @@ import { BaseError, ContractFunctionRevertedError, parseEther } from 'viem';
 import type { Case, JurorInfo, EvidenceTrail, JurorMarket, JurorReturnPoint, ChainConfig, DemoJob, ActivityEvent } from '../types';
 import { JUROR_SHARE_MARKET_ABI, ATS_TOKEN_ABI } from './abi';
 import { HEDERA_CHAIN_ID } from './chains';
+import { ApiError, request } from './api';
 
 // ─── Cases ───────────────────────────────────────────────────────────────
 
@@ -15,9 +16,7 @@ export function useMarkets() { // Renamed internally to Cases, but keep export n
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/cases');
-      if (!res.ok) throw new Error('Failed to fetch cases');
-      const data = await res.json();
+      const data = await request<Case[]>('/cases');
       setMarkets(data);
       setError(undefined);
     } catch (err) {
@@ -43,9 +42,7 @@ export function useMarket(id: string) {
     if (!id) return; // no real case id to fetch yet (e.g. a juror with no lastCaseId) — not an error
     try {
       setLoading(true);
-      const res = await fetch(`/api/cases/${id}`);
-      if (!res.ok) throw new Error('Failed to fetch case');
-      const data = await res.json();
+      const data = await request<Case>(`/cases/${id}`);
       setMarket(data);
       setError(undefined);
     } catch (err) {
@@ -88,9 +85,7 @@ export function useJurorsMarket() {
   const load = useCallback(async () => {
     try {
       if (!loadedOnceRef.current) setLoading(true);
-      const res = await fetch('/api/jurors');
-      if (!res.ok) throw new Error('Failed to fetch jurors');
-      const data = await res.json();
+      const data = await request<{ jurors: JurorMarket[] }>('/jurors');
       setJurors(data.jurors || []);
       setError(undefined);
     } catch (e) {
@@ -121,9 +116,7 @@ export function useJurorMarket(jurorId: string) {
   const load = useCallback(async () => {
     try {
       if (!loadedOnceRef.current) setLoading(true);
-      const res = await fetch(`/api/jurors/${jurorId}`);
-      if (!res.ok) throw new Error(res.status === 404 ? 'Juror not found' : 'Failed to fetch juror');
-      setJuror(await res.json());
+      setJuror(await request<JurorMarket>(`/jurors/${jurorId}`));
       setError(undefined);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unknown error');
@@ -154,9 +147,7 @@ export function useJurorHistory(jurorId: string) {
     (async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/jurors/${jurorId}/history`);
-        if (!res.ok) throw new Error('Failed to fetch return history');
-        const data = await res.json();
+        const data = await request<{ history: JurorReturnPoint[] }>(`/jurors/${jurorId}/history`);
         if (!cancelled) setHistory(data.history || []);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Unknown error');
@@ -178,15 +169,15 @@ export function useJurorReasoning(caseId: string, jurorId: string) {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/juror/reasoning/${caseId}/${jurorId}`);
-      if (!res.ok) {
-        if (res.status === 404) {
+      try {
+        setTrail(await request<EvidenceTrail>(`/juror/reasoning/${caseId}/${jurorId}`));
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) {
           setTrail(null);
           return;
         }
-        throw new Error('Failed to fetch reasoning');
+        throw e;
       }
-      setTrail(await res.json());
       setError(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error fetching reasoning');
@@ -206,7 +197,7 @@ export function useJurorReasoning(caseId: string, jurorId: string) {
 
 /** Real deployed contract addresses for wallet-signed transactions, fetched fresh from the backend (which
  *  reads the same deployments/hedera.json every other real chain read in this project uses) — never
- *  hardcoded or placeholder in frontend source. */
+ *  written into frontend source. */
 export function useChainConfig() {
   const [config, setConfig] = useState<ChainConfig>();
   const [loading, setLoading] = useState(true);
@@ -216,9 +207,7 @@ export function useChainConfig() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/config/chain');
-        if (!res.ok) throw new Error('Failed to fetch chain config');
-        const data = await res.json();
+        const data = await request<ChainConfig>('/config/chain');
         if (!cancelled) setConfig(data);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Unknown error');
@@ -333,7 +322,7 @@ export function useBuyShares(marketAddress: string | undefined) {
 
 const ADMIN_KEY_STORAGE_KEY = 'nyaya-admin-key';
 
-/** Never bundled, never hardcoded — the operator types this in once per browser session and it lives only
+/** Never bundled or written into source — the operator types this in once per browser session and it lives only
  *  in sessionStorage, the same pattern the (now-removed) admin login flow used for its own token. */
 export function getStoredAdminKey(): string {
   try {
@@ -367,9 +356,7 @@ export function useDemoJob() {
 
   const poll = useCallback(async (jobId: string) => {
     try {
-      const res = await fetch(`/api/demo/run-case/${jobId}`, { headers: { 'x-admin-key': getStoredAdminKey() } });
-      if (!res.ok) throw new Error(res.status === 401 ? 'Admin key rejected' : 'Failed to fetch job status');
-      const data: DemoJob = await res.json();
+      const data = await request<DemoJob>(`/demo/run-case/${jobId}`, { headers: { 'x-admin-key': getStoredAdminKey() } });
       setJob(data);
       if (data.phase !== 'settled' && data.phase !== 'failed') {
         timerRef.current = setTimeout(() => void poll(jobId), 4000);
@@ -383,9 +370,7 @@ export function useDemoJob() {
     setStarting(true);
     setError(undefined);
     try {
-      const res = await fetch('/api/demo/run-case', { method: 'POST', headers: { 'x-admin-key': getStoredAdminKey() } });
-      if (!res.ok) throw new Error(res.status === 401 ? 'Admin key rejected' : 'Failed to start demo job');
-      const data = await res.json();
+      const data = await request<{ jobId: string; phase: DemoJob['phase'] }>('/demo/run-case', { method: 'POST', headers: { 'x-admin-key': getStoredAdminKey() } });
       setJob({
         id: data.jobId, phase: data.phase, caseId: null, caseType: 'github-stars', question: null,
         jurorDecisions: [], txHashes: {}, ruling: null, error: null,
@@ -414,7 +399,7 @@ export interface MyShareholding {
 
 /**
  * Real share balances for the connected wallet, read directly off each juror's ATS token via
- * balanceOf(address) — never routed through the backend, and never a hardcoded empty array. Only jurors
+ * balanceOf(address) — never routed through the backend. Only jurors
  * with a registered token are queried; a juror the wallet holds zero shares of is simply left out, same
  * as the "no shares owned" empty state already expects.
  */
@@ -463,9 +448,7 @@ export function useActivity(limit = 15) {
     async function load() {
       try {
         if (!loadedOnceRef.current) setLoading(true);
-        const res = await fetch(`/api/activity?limit=${limit}`);
-        if (!res.ok) throw new Error('Failed to fetch activity');
-        const data = await res.json();
+        const data = await request<{ events: ActivityEvent[] }>(`/activity?limit=${limit}`);
         if (!cancelled) {
           setEvents(data.events || []);
           setError(undefined);

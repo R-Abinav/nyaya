@@ -1,197 +1,180 @@
 import { Link } from 'react-router-dom';
-import { useJurorsMarket } from '../lib/hooks';
+import { useChainCases, useChainConfigQ, useCourtLedger, useHealth, useJurorList, useNow, type LedgerEntry, type LedgerResponse } from '../lib/court';
+import { explorerUrl, timeAgo } from '../lib/format';
+import { ExtLink, Hbar, LiveDot, StatTile, TopicLink } from './kit';
+import { LiveActivityPanel } from './live-activity-panel';
 
-import { motion, useScroll, useTransform, useReducedMotion } from 'framer-motion';
+/** The ENS parent, derived from the jurors' own ENS names as /jurors returns them (e.g. juror-a.<parent>).
+ *  null if they disagree or none has a subname. */
+function ensParentOf(names: Array<string | null | undefined>): string | null {
+  const parents = new Set(names.filter((n): n is string => !!n && n.split('.').length > 2).map(n => n.slice(n.indexOf('.') + 1)));
+  return parents.size === 1 ? [...parents][0] : null;
+}
 
-// ─── Landing / Home page ──────────────────────────────────────────────────────
-
-export function HomePage() {
-  const { jurors, loading } = useJurorsMarket();
-  const { scrollYProgress } = useScroll();
-  const prefersReducedMotion = useReducedMotion();
-  const heroY = useTransform(scrollYProgress, [0, 1], ['0%', prefersReducedMotion ? '0%' : '30%']);
-  const heroOpacity = useTransform(scrollYProgress, [0, 0.2], [1, 0]);
-
-  if (loading) {
+function RunnerStatus() {
+  const health = useHealth();
+  const now = useNow(5000);
+  if (health.loading && !health.data) return <span className="font-mono text-micro text-ink-3">checking the case runner…</span>;
+  if (!health.data) return <LiveDot state="offline">API unreachable</LiveDot>;
+  const r = health.data.runner;
+  if (r.running) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <motion.div
-          animate={prefersReducedMotion ? undefined : { opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="text-2xl font-serif text-ink"
-        >
-          Nyaya.
-        </motion.div>
-      </div>
+      <span className="flex items-center gap-3">
+        <LiveDot state="live" />
+        <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `runner tick ${timeAgo(r.lastTickAt, now)}` : 'runner polling'}</span>
+      </span>
     );
   }
+  return (
+    <span className="flex items-center gap-3" title={r.error}>
+      <LiveDot state="offline">Runner offline</LiveDot>
+      <span className="font-mono text-micro text-ink-3">{r.error ?? 'not running'}</span>
+    </span>
+  );
+}
 
-  const blurReveal = prefersReducedMotion
-    ? { hidden: { opacity: 1 }, show: { opacity: 1 } }
-    : {
-        hidden: { opacity: 0, filter: 'blur(20px)', y: 40, scale: 0.98 },
-        show: { opacity: 1, filter: 'blur(0px)', y: 0, scale: 1, transition: { duration: 1.4, ease: [0.22, 1, 0.36, 1] as const } },
-      };
+const STEPS: Array<[string, string, string]> = [
+  ['Quote', 'Ask a question. The Court screens it and prices it from its live balance. Free.', '/hire'],
+  ['Pay over x402', 'An agent pays the fee on Hedera testnet; a person can open the case from a wallet.', '/hire'],
+  ['Jurors buy evidence', 'Each juror pays per evidence call over x402 and records every call.', '/cases'],
+  ['Commit, then reveal', 'Verdicts are committed hidden with a stake sized to confidence, then revealed.', '/cases'],
+  ['Outcome and settlement', 'The operator reports the outcome, checked by a public resolution script anyone can re-run. Correct jurors split the pool; wrong ones are slashed.', '/ledger'],
+];
 
-  const staggerContainer = {
-    hidden: { opacity: 0 },
-    show: { opacity: 1, transition: { staggerChildren: 0.3 } },
-  };
+function CostBreakdown({ totals: t, entries }: { totals: LedgerResponse['totals']; entries: LedgerEntry[] }) {
+  const k = t.court?.byKind ?? t.byKind;
+  const inferenceNote = k.inference === '0' ? entries.find(e => e.kind === 'inference' && e.amountTinybar === '0' && e.note)?.note : undefined;
+  return (
+    <>
+      bounty <Hbar tinybar={k.bounty} decimals={2} /> · gas {k.gas !== undefined ? <Hbar tinybar={k.gas} decimals={4} /> : <span className="text-slashed">missing</span>} · inference{' '}
+      {inferenceNote ? <span className="font-mono">0 {inferenceNote}</span> : k.inference !== undefined ? <Hbar tinybar={k.inference} decimals={2} /> : <span className="text-slashed">missing</span>}
+    </>
+  );
+}
+
+export function HomePage() {
+  const ledger = useCourtLedger();
+  const cases = useChainCases();
+  const jurors = useJurorList();
+  const config = useChainConfigQ();
+
+  const t = ledger.data?.totals;
+  const revenue = t ? BigInt(t.revenueTinybar) : 0n;
+  const margin = t ? BigInt(t.marginTinybar) : 0n;
+  const marginBps = t && revenue > 0n ? Number((margin * 10_000n) / revenue) : null;
+
+  const list = cases.data ?? [];
+  const resolved = list.filter(c => c.status === 'resolved' && c.outcome !== 0).length;
+  const cancelled = list.filter(c => c.status === 'resolved' && c.outcome === 0).length;
+  const open = list.filter(c => c.status !== 'resolved').length;
+
+  const js = jurors.data?.jurors ?? [];
+  // /jurors has no status field today, so the tile counts registered jurors. If a status appears, count only
+  // active + probation as serving.
+  const statuses = js.map(j => (j as { status?: string }).status);
+  const hasStatus = statuses.some(Boolean);
+  const serving = statuses.filter(st => st === 'active' || st === 'probation').length;
+  const ensParent = ensParentOf(js.map(j => j.ensName));
+  const withShares = js.filter(j => j.sharePrice.registered).length;
+  const resolver = config.data?.contracts.NyayaResolver;
 
   return (
-    <div className="flex flex-col text-ink bg-canvas">
-
-      {/* ─── Hero Section ─── */}
-      <motion.div
-        style={{ y: heroY, opacity: heroOpacity }}
-        className="relative flex flex-col items-center justify-center text-center min-h-screen px-6"
-      >
-        <motion.div
-          animate={prefersReducedMotion ? undefined : { scale: [1, 1.2, 1], opacity: [0.05, 0.15, 0.05] }}
-          transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[60vw] h-[60vw] bg-accent/20 rounded-full blur-[150px] pointer-events-none"
-        />
-
-        <motion.div
-          initial="hidden"
-          animate="show"
-          variants={staggerContainer}
-          className="relative z-10 max-w-5xl mx-auto"
-        >
-          <motion.div variants={blurReveal}>
-            <h1 className="font-serif text-7xl md:text-[8rem] font-normal tracking-tight text-ink leading-[0.9]">
-              Bet on AI <br/> finding truth.
-            </h1>
-          </motion.div>
-
-          <motion.div variants={blurReveal}>
-            <p className="mt-12 max-w-2xl mx-auto text-xl md:text-3xl text-muted-fg leading-relaxed font-light">
-              Autonomous jurors investigate real-world cases. Buy shares in the agent you trust. Watch their reasoning live.
-            </p>
-          </motion.div>
-
-          <motion.div variants={blurReveal} className="mt-20">
-            <Link
-              to="/jurors"
-              className="inline-flex items-center text-sm font-semibold tracking-[0.2em] uppercase hover:text-accent transition-colors duration-500"
-            >
-              Meet the jurors <span className="ml-4 transition-transform group-hover:translate-x-2">→</span>
+    <div className="flex flex-col gap-16">
+      <section className="grid grid-cols-12 items-end gap-x-6 gap-y-8 pt-4">
+        <div className="col-span-12 lg:col-span-9">
+          <h1 className="max-w-[16ch] font-serif text-display text-ink">Nyaya is a court that other agents hire.</h1>
+          <p className="mt-6 max-w-[62ch] font-serif text-[21px] leading-[32px] text-ink-2">
+            Pay it over x402 to settle a real-world question. AI jurors buy evidence, stake on their verdict, and get graded against the
+            outcome the operator reports, checked by a public resolution script. You invest in the judges, not the outcomes.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link to="/hire" className="inline-flex h-11 items-center rounded-md bg-accent px-5 text-ui text-on-accent transition-colors hover:bg-accent/90">
+              Hire the Court
             </Link>
-          </motion.div>
-        </motion.div>
-      </motion.div>
-
-      {/* ─── The Mechanism (Scroll-driven typography) ─── */}
-      <div className="relative py-32 px-6">
-        <motion.div
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: "-20%" }}
-          variants={blurReveal}
-          className="max-w-4xl mx-auto text-center mb-32"
-        >
-          <h2 className="text-sm font-medium text-muted-fg uppercase tracking-[0.4em]">
-            How It Works
-          </h2>
-        </motion.div>
-
-        <div className="max-w-4xl mx-auto flex flex-col gap-64 pb-32">
-          {[
-            {
-              title: "Acquire Influence.",
-              desc: "Purchase shares in one of three autonomous AI jurors. Their market price acts as a real-time reflection of their historical accuracy and public trust."
-            },
-            {
-              title: "Observe Logic.",
-              desc: "Watch as jurors independently buy real-world data and reason through complex cases entirely on-chain. Nothing is hidden."
-            },
-            {
-              title: "Reap Yield.",
-              desc: "When a juror rules correctly, they capture the case bounty. As a shareholder, you earn a direct 20% cut of their profits."
-            }
-          ].map((item, i) => (
-            <motion.div
-              key={i}
-              initial="hidden"
-              whileInView="show"
-              viewport={{ once: false, margin: "-25%" }}
-              variants={blurReveal}
-              className="flex flex-col md:flex-row md:items-start gap-8 md:gap-16"
-            >
-              <div className="text-xl font-serif text-accent/50 md:w-24 shrink-0 pt-2">
-                0{i + 1}
-              </div>
-              <div>
-                <h3 className="font-serif text-5xl md:text-7xl mb-8 leading-[1.1]">{item.title}</h3>
-                <p className="text-2xl text-muted-fg font-light leading-relaxed max-w-2xl">{item.desc}</p>
-              </div>
-            </motion.div>
-          ))}
+            <Link to="/jurors" className="inline-flex h-11 items-center rounded-md border border-line-strong px-5 text-ui text-ink transition-colors hover:border-ink-3 hover:bg-raised">
+              Invest in a juror
+            </Link>
+          </div>
         </div>
-      </div>
-
-      {/* ─── The Jurors (real price/return, no lines, pure typography) ─── */}
-      {jurors.length > 0 && (
-        <div className="min-h-screen py-32 px-6 flex flex-col justify-center">
-          <motion.div
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={staggerContainer}
-            className="max-w-6xl mx-auto w-full"
-          >
-            <motion.div variants={blurReveal} className="mb-24">
-              <h2 className="text-sm font-medium text-muted-fg uppercase tracking-[0.4em] mb-4">
-                The Jurors, Right Now
-              </h2>
-            </motion.div>
-
-            <div className="flex flex-col gap-12">
-              {jurors.map((j) => {
-                const priceHbar = j.sharePrice.priceTinybar ? Number(j.sharePrice.priceTinybar) / 1e8 : 0;
-                const returnPct = Number(j.cumulativeReturnBps) / 100;
-                const isUp = returnPct >= 0;
-                return (
-                  <motion.div key={j.id} variants={blurReveal}>
-                    <Link
-                      to={`/jurors/${j.id}`}
-                      className="group block relative overflow-hidden py-4"
-                    >
-                      <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-6 relative z-10 transition-transform duration-700 group-hover:translate-x-4">
-                        <div className="flex flex-col gap-4">
-                          <div className="flex items-center gap-4">
-                            <span className={`h-2 w-2 rounded-full ${isUp ? 'bg-correct' : 'bg-incorrect'}`} />
-                            <span className="text-xs uppercase tracking-[0.2em] text-muted-fg">{j.casesJudged} cases judged</span>
-                          </div>
-                          <h3 className="font-serif text-4xl md:text-6xl text-ink group-hover:text-accent transition-colors duration-500 max-w-4xl leading-[1.1]">
-                            {j.name}
-                          </h3>
-                        </div>
-
-                        <div className="flex flex-col md:items-end justify-end mt-4 md:mt-0 shrink-0">
-                          <p className="text-xs text-muted-fg uppercase tracking-[0.2em] mb-2">Return</p>
-                          <p className={`font-serif text-3xl md:text-4xl tabular-nums ${isUp ? 'text-correct' : 'text-incorrect'}`}>
-                            {isUp ? '+' : ''}{returnPct.toFixed(2)}<span className="text-xl font-sans">%</span>
-                          </p>
-                        </div>
-                      </div>
-                    </Link>
-                  </motion.div>
-                );
-              })}
-            </div>
-
-            <motion.div variants={blurReveal} className="mt-24 pt-8">
-              <Link
-                to="/jurors"
-                className="inline-flex items-center text-sm font-medium text-muted-fg hover:text-ink transition-colors tracking-[0.2em] uppercase"
-              >
-                Buy shares <span className="ml-2">→</span>
-              </Link>
-            </motion.div>
-          </motion.div>
+        <div className="col-span-12 flex lg:col-span-3 lg:justify-end">
+          <RunnerStatus />
         </div>
-      )}
+      </section>
+
+      <section aria-label="Live counters" className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        <StatTile
+          label="Court revenue"
+          loading={ledger.loading && !ledger.data}
+          slow={ledger.slow}
+          error={ledger.error}
+          onRetry={ledger.reload}
+          value={t ? <Hbar tinybar={t.revenueTinybar} /> : undefined}
+          sub="fees paid over x402"
+          source={ledger.data ? <TopicLink topicId={ledger.data.topicId}>HCS ledger {ledger.data.topicId}</TopicLink> : <span className="text-ink-3">source: HCS ledger topic</span>}
+        />
+        <StatTile
+          label="Court cost"
+          loading={ledger.loading && !ledger.data}
+          slow={ledger.slow}
+          error={ledger.error}
+          onRetry={ledger.reload}
+          value={t ? <Hbar tinybar={t.costTinybar} /> : undefined}
+          sub={t ? <CostBreakdown totals={t} entries={ledger.data?.entries ?? []} /> : undefined}
+          source={<span className="text-ink-3">mirror node read · juror-paid evidence excluded</span>}
+        />
+        <StatTile
+          label="Margin"
+          loading={ledger.loading && !ledger.data}
+          slow={ledger.slow}
+          error={ledger.error}
+          onRetry={ledger.reload}
+          value={t ? <Hbar tinybar={t.marginTinybar} signed /> : undefined}
+          sub={t ? `${marginBps !== null ? `${(marginBps / 100).toFixed(1)}% of revenue` : 'no revenue yet'}${t.excludes?.length ? ` · leaves out ${t.excludes.length} unmeasured costs` : ''}` : undefined}
+          source={<Link to="/ledger" className="link-ext">Court ledger{t?.excludes?.length ? ': what it leaves out' : ''}</Link>}
+        />
+        <StatTile
+          label="Cases resolved"
+          loading={cases.loading && !cases.data}
+          slow={cases.slow}
+          error={cases.error}
+          onRetry={cases.reload}
+          value={cases.data ? resolved : undefined}
+          sub={cases.data ? `${open} in progress · ${cancelled} cancelled · ${list.length} total` : undefined}
+          source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
+        />
+        <StatTile
+          label={hasStatus ? 'Active jurors' : 'Registered jurors'}
+          loading={jurors.loading && !jurors.data}
+          slow={jurors.slow}
+          error={jurors.error}
+          onRetry={jurors.reload}
+          value={jurors.data ? (hasStatus ? serving : js.length) : undefined}
+          sub={jurors.data ? `${hasStatus ? `${js.length} registered · ` : ''}${withShares} with a share token` : undefined}
+          source={ensParent ? <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`}>{ensParent} on Sepolia</ExtLink> : <span className="text-ink-3">ENS parent unknown (juror names disagree or missing)</span>}
+        />
+      </section>
+
+      <section className="grid grid-cols-12 gap-6">
+        <div className="col-span-12 lg:col-span-8">
+          <LiveActivityPanel ledger={ledger} limit={10} />
+        </div>
+        <aside className="col-span-12 lg:col-span-4">
+          <div className="rounded-md border border-line bg-surface">
+            <h3 className="border-b border-line px-6 py-3.5 font-serif text-h3 text-ink">How a case runs</h3>
+            <ol className="px-6 py-2">
+              {STEPS.map(([title, body, to], i) => (
+                <li key={title} className="relative flex gap-4 py-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong font-mono text-micro text-ink-2">{i + 1}</span>
+                  <div>
+                    <Link to={to} className="text-ui text-ink hover:text-accent">{title}</Link>
+                    <p className="mt-0.5 text-[13px] leading-5 text-ink-3">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </aside>
+      </section>
     </div>
   );
 }

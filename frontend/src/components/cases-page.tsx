@@ -1,161 +1,177 @@
-import { Link } from 'react-router-dom';
-import { useMarkets } from '../lib/hooks';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useChainCases, useChainConfigQ, useCourtCases, useNow, type CourtCaseSummary } from '../lib/court';
+import { countdown, explorerUrl } from '../lib/format';
 import type { Case } from '../types';
-import { ErrorState, EmptyState } from './ui';
-import { useState, useEffect } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { CaseStatusPill, RULING_FROM_ENUM, RulingWord } from './case-status';
+import { AccountLink, ErrorState, ExtLink, Hbar, PageTitle, SkeletonRows, SlowNotice, TD, TH, TxLink, Utc, describeError } from './kit';
 
-// ─── Cases feed (renamed from /markets: cases are the evidence trail, jurors are the investable asset) ──
+type Filter = 'all' | 'open' | 'resolved' | 'cancelled';
+
+function bucket(c: Case): Exclude<Filter, 'all'> {
+  if (c.status !== 'resolved') return 'open';
+  return c.outcome === 0 ? 'cancelled' : 'resolved';
+}
+
+function QuestionCell({ c }: { c: Case }) {
+  const missing = c.title === `Case #${c.id}` && c.caseType === 'unknown';
+  if (missing) {
+    return <span className="text-ink-3">Question not found in the scanned event window</span>;
+  }
+  return <span className="line-clamp-2 font-serif text-[16px] leading-6 text-ink">{c.title.replace(/ \[params:\{.*\}\]$/, '')}</span>;
+}
 
 export function CasesPage() {
-  const { markets: cases, loading, error, reload } = useMarkets();
-  const [mounted, setMounted] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
+  const chain = useChainCases();
+  const court = useCourtCases();
+  const config = useChainConfigQ();
+  const [filter, setFilter] = useState<Filter>('all');
+  const now = useNow(1000);
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const courtById = new Map<string, CourtCaseSummary>();
+  for (const c of court.data?.cases ?? []) if (c.caseId) courtById.set(c.caseId, c);
+  const unopened = (court.data?.cases ?? []).filter(c => !c.caseId);
 
-  if (loading && !mounted) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <motion.div
-          animate={prefersReducedMotion ? undefined : { opacity: [0.3, 1, 0.3] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="text-2xl font-serif text-ink"
-        >
-          Nyaya.
-        </motion.div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return <ErrorState message={error} onRetry={reload} />;
-  }
-
-  // Group: resolved last
-  const ordered = [
-    ...cases.filter((c) => c.status === 'upcoming'),
-    ...cases.filter((c) => c.status === 'active'),
-    ...cases.filter((c) => c.status === 'resolved'),
-  ];
-
-  const reveal = prefersReducedMotion
-    ? { hidden: { opacity: 1 }, show: { opacity: 1 } }
-    : { hidden: { opacity: 0, filter: 'blur(20px)', y: 40, scale: 0.98 }, show: { opacity: 1, filter: 'blur(0px)', y: 0, scale: 1, transition: { duration: 1.4, ease: [0.22, 1, 0.36, 1] as const } } };
-
-  const staggerContainer = {
-    hidden: { opacity: 0 },
-    show: { opacity: 1, transition: { staggerChildren: 0.15 } },
-  };
+  const all = [...(chain.data ?? [])].sort((a, b) => Number(b.id) - Number(a.id));
+  const counts = { all: all.length, open: 0, resolved: 0, cancelled: 0 };
+  for (const c of all) counts[bucket(c)]++;
+  const rows = filter === 'all' ? all : all.filter(c => bucket(c) === filter);
+  const resolver = config.data?.contracts.NyayaResolver;
 
   return (
-    <motion.div initial="hidden" animate="show" variants={staggerContainer} className="pb-32 pt-20">
-      <motion.div variants={reveal} className="mb-24 max-w-4xl mx-auto">
-        <p className="mb-6 text-sm font-semibold uppercase tracking-[0.4em] text-muted-fg">Dockets</p>
-        <h1 className="font-serif text-5xl md:text-7xl font-normal tracking-tight text-ink leading-[1.05]">
-          Recent Investigations
-        </h1>
-        <p className="mt-8 text-xl md:text-2xl text-muted-fg font-light leading-relaxed max-w-2xl">
-          Every real case, the real evidence jurors bought, and the real ground truth they were graded against.
-        </p>
-      </motion.div>
+    <div>
+      <PageTitle
+        title="Cases"
+        aside={resolver && <span>read from <ExtLink href={explorerUrl('contract', resolver)} className="font-mono">NyayaResolver</ExtLink> on Hedera testnet</span>}
+      >
+        Every case on the resolver, newest first. Cases hired through the Court API show who paid over x402.
+      </PageTitle>
 
-      {ordered.length === 0 ? (
-        <motion.div variants={reveal} className="max-w-4xl mx-auto">
-          <EmptyState title="No cases yet" description="Cases will appear here once they're opened." />
-        </motion.div>
-      ) : (
-        <div className="max-w-6xl mx-auto flex flex-col gap-8">
-          {ordered.map((c) => (
-            <motion.div key={c.id} variants={reveal}>
-              <CaseRow caseData={c} />
-            </motion.div>
-          ))}
+      {court.error && (
+        <ErrorState compact className="mb-4" error={court.error} what="Court payment records" onRetry={court.reload} verify="On-chain cases below are unaffected; only the x402 payer column is missing." />
+      )}
+
+      {unopened.length > 0 && (
+        <div className="mb-6 rounded-md border border-slashed/40 bg-surface">
+          <p className="border-b border-line px-6 py-3 text-ui text-slashed">✕ Paid but not opened on-chain ({unopened.length})</p>
+          <ul className="divide-y divide-line">
+            {unopened.map(c => (
+              <li key={c.payment?.txId ?? c.createdAt} className="grid grid-cols-[1fr_auto] gap-6 px-6 py-3">
+                <div className="min-w-0">
+                  <p className="truncate font-serif text-[16px] text-ink">{c.question}</p>
+                  {c.lastError && <p className="mt-0.5 truncate font-mono text-micro text-slashed" title={c.lastError}>{c.lastError}</p>}
+                </div>
+                <div className="flex items-center gap-4 text-micro">
+                  <CaseStatusPill status={c.status} />
+                  {c.payment && <><Hbar tinybar={c.payment.amountTinybar} /><TxLink hash={c.payment.txId} label="payment" /></>}
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
-    </motion.div>
-  );
-}
 
-// ─── Single case row ──────────────────────────────────────────────────────────
-
-function CaseRow({ caseData }: { caseData: Case }) {
-  const timeLabel = getTimeLabel(caseData);
-
-  return (
-    <Link
-      to={`/cases/${caseData.id}`}
-      className="group block relative overflow-hidden py-6 hover:bg-canvas/50 transition-colors"
-    >
-      <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-6 relative z-10 transition-transform duration-700 md:group-hover:translate-x-6">
-        <div className="flex-1 min-w-0 flex flex-col gap-4">
-          <div className="flex items-center gap-4">
-            <span className={`h-2 w-2 rounded-full ${caseData.status === 'active' ? 'bg-amber-400 animate-pulse' : 'bg-accent'}`} />
-            <span className="text-xs uppercase tracking-[0.2em] text-muted-fg">{caseData.status}</span>
-            {caseData.status === 'resolved' && (
-              <span className={`text-xs uppercase tracking-[0.2em] ${caseData.outcome === 2 ? 'text-correct' : (caseData.outcome === 1 ? 'text-incorrect' : 'text-muted-fg')}`}>
-                {caseData.outcome === 2 ? 'Result: Yes' : (caseData.outcome === 1 ? 'Result: No' : 'Result: None')}
-              </span>
-            )}
-          </div>
-          <h2 className="font-serif text-3xl md:text-5xl text-ink truncate group-hover:text-accent transition-colors duration-500 leading-[1.1]">
-            {caseData.title}
-          </h2>
-        </div>
-
-        <div className="flex shrink-0 items-end gap-12 text-right mt-4 md:mt-0">
-          <div className="hidden sm:block">
-            <p className="text-[10px] text-muted-fg uppercase tracking-[0.3em] mb-2">{timeLabel.label}</p>
-            <p className="text-xl font-serif text-ink">{timeLabel.value}</p>
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-fg uppercase tracking-[0.3em] mb-2">Bounty</p>
-            <p className="font-serif text-3xl tabular-nums text-ink">{caseData.totalStaked.toFixed(2)} <span className="text-lg text-muted-fg font-sans">HBAR</span></p>
-          </div>
-        </div>
+      <div className="mb-3 flex items-center gap-1" role="tablist" aria-label="Filter cases">
+        {(['all', 'open', 'resolved', 'cancelled'] as Filter[]).map(f => (
+          <button
+            key={f}
+            role="tab"
+            aria-selected={filter === f}
+            onClick={() => setFilter(f)}
+            className={`h-8 rounded px-3 text-ui transition-colors ${filter === f ? 'bg-raised text-ink' : 'text-ink-3 hover:text-ink'}`}
+          >
+            {f === 'all' ? 'All' : f === 'open' ? 'In progress' : f === 'resolved' ? 'Resolved' : 'Cancelled'}
+            {chain.data && <span className="ml-2 font-mono text-micro text-ink-3">{counts[f]}</span>}
+          </button>
+        ))}
       </div>
-    </Link>
+
+      <div className="overflow-hidden rounded-md border border-line bg-surface">
+        {chain.error && !chain.data ? (
+          <div className="p-6">
+            <ErrorState error={chain.error} what="cases from NyayaResolver" onRetry={chain.reload} verify={resolver ? <>Verify on <ExtLink href={explorerUrl('contract', resolver)}>HashScan</ExtLink></> : undefined} />
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr>
+                <th className={`${TH} w-20`}>Case</th>
+                <th className={TH}>Question</th>
+                <th className={`${TH} w-32`}>Type</th>
+                <th className={`${TH} w-36 text-center`}>Status</th>
+                <th className={`${TH} w-28 text-right`}>Bounty</th>
+                <th className={`${TH} w-44`}>Hired via</th>
+                <th className={`${TH} w-48`}>Commit closes / resolves</th>
+              </tr>
+            </thead>
+            <tbody>
+              {chain.loading && !chain.data ? (
+                <SkeletonRows cols={7} rows={6} />
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-10">
+                    <p className="font-serif text-h3 text-ink">{all.length === 0 ? 'No cases on the resolver yet' : 'No cases in this filter'}</p>
+                    <p className="mt-1 text-body text-ink-2">
+                      {all.length === 0 ? <>The first paid question opens case #1. <Link to="/hire" className="link-ext">Hire the Court</Link>.</> : 'Pick another filter above.'}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                rows.map(c => {
+                  const cc = courtById.get(c.id);
+                  const b = bucket(c);
+                  const commitMs = new Date(c.startsAt).getTime() - now;
+                  return (
+                    <tr
+                      key={c.id}
+                      onClick={() => navigate(`/cases/${c.id}`)}
+                      className={`cursor-pointer transition-colors hover:bg-raised ${b === 'cancelled' ? 'text-ink-3' : ''}`}
+                    >
+                      <td className={TD}>
+                        <Link to={`/cases/${c.id}`} onClick={e => e.stopPropagation()} className="font-mono text-num text-ink hover:text-accent">#{c.id}</Link>
+                      </td>
+                      <td className={`${TD} max-w-0`}><QuestionCell c={c} /></td>
+                      <td className={`${TD} font-mono text-micro text-ink-2`}>{c.caseType}</td>
+                      <td className={`${TD} text-center`}>
+                        {b === 'resolved' ? (
+                          <span className="inline-flex items-center gap-2"><CaseStatusPill status="settled" /><RulingWord ruling={RULING_FROM_ENUM[c.outcome]} className="text-micro" /></span>
+                        ) : b === 'cancelled' ? (
+                          <CaseStatusPill status="cancelled" />
+                        ) : (
+                          <CaseStatusPill status={cc?.status && cc.status !== 'opened' ? cc.status : c.status} />
+                        )}
+                      </td>
+                      <td className={`${TD} text-right`}><Hbar tinybar={Math.round(c.bounty * 1e8)} /></td>
+                      <td className={`${TD} text-micro`} onClick={e => e.stopPropagation()}>
+                        {cc ? (
+                          <span className="flex flex-col gap-0.5">
+                            <span className="text-ink-2">Court API, x402</span>
+                            <span className="flex items-center gap-2"><AccountLink id={cc.openedBy} />{cc.payment && <TxLink hash={cc.payment.txId} label="paid" />}</span>
+                          </span>
+                        ) : (
+                          <span className="text-ink-3">opened directly on-chain</span>
+                        )}
+                      </td>
+                      <td className={`${TD} text-micro`}>
+                        {b === 'open' && commitMs > 0 ? (
+                          <span className="font-mono text-pending">commit closes in {countdown(commitMs)}</span>
+                        ) : (
+                          <Utc value={c.resolvesAt} className="text-ink-2" />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
+        {chain.slow && chain.loading && <div className="border-t border-line px-6 py-3"><SlowNotice source="NyayaResolver via the Hedera JSON-RPC relay" /></div>}
+        {chain.error && chain.data && (
+          <p className="border-t border-line px-6 py-3 font-mono text-micro text-pending">refresh failed, showing the last good read: {describeError(chain.error).detail}</p>
+        )}
+      </div>
+    </div>
   );
-}
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function getTimeLabel(c: Case): { label: string; value: string } {
-  const now = Date.now();
-
-  if (c.status === 'upcoming') {
-    const diff = new Date(c.startsAt).getTime() - now;
-    return { label: 'Commit closes', value: formatCountdown(diff) };
-  }
-  if (c.status === 'active') {
-    const diff = new Date(c.startsAt).getTime() - now;
-    return { label: 'Started', value: diff < 0 ? formatAgo(-diff) : 'just now' };
-  }
-  if (c.resolvesAt) {
-    return { label: 'Resolved', value: formatDate(c.resolvesAt) };
-  }
-  return { label: '', value: '' };
-}
-
-function formatCountdown(ms: number): string {
-  if (ms <= 0) return 'closing';
-  const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  const d = Math.floor(h / 24);
-  if (d > 0) return `${d}d ${h % 24}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
-
-function formatAgo(ms: number): string {
-  const h = Math.floor(ms / 3_600_000);
-  const m = Math.floor((ms % 3_600_000) / 60_000);
-  if (h > 0) return `${h}h ago`;
-  return `${m}m ago`;
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }

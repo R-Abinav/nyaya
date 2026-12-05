@@ -8,14 +8,15 @@ import { hederaTestnet } from './chains';
 // Setup queryClient
 const queryClient = new QueryClient();
 
-// Get projectId from https://cloud.reown.com
-export const projectId = '711edee9393a40fcad9372579b9400df'; // demo project ID for hackathons
+// Reown (WalletConnect) project id: public, not a secret. Set VITE_WALLETCONNECT_PROJECT_ID to your own from
+// https://dashboard.reown.com. The old shared id answers 403 for remote config; injected wallets (MetaMask) still work.
+export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || '711edee9393a40fcad9372579b9400df';
 
 export const metadata = {
   name: 'Nyaya',
   description: 'Buy shares in the AI juror you trust.',
-  url: 'https://nyaya.demo',
-  icons: ['https://nyaya.demo/logo-no-bg.png']
+  url: window.location.origin,
+  icons: [`${window.location.origin}/logo-no-bg.png`]
 };
 
 import type { AppKitNetwork } from '@reown/appkit/networks';
