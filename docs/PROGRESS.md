@@ -28,6 +28,7 @@ If a run ends mid-way: check `git status`; uncommitted files in those areas are 
 - (see Next up)
 
 ## Decisions (decision — why)
+- nyaya.eth expired on Sepolia → first Sepolia action once keys land is ens-recover (renew/re-register parent, then juror subnames with fresh expiry); Bloxchain + fleet scripts check parent expiry on-chain and refuse to run while expired — found by builder-bloxchain reading ETHRegistry 0xbdc8…f0e2.
 - Local Postgres via Homebrew postgresql@14 instead of Docker — Docker daemon not running; brew service already installed.
 - GROQ_MODEL default `openai/gpt-oss-120b`, GEMINI_MODEL default `gemini-3.8-flash`, OPENROUTER_MODEL `nvidia/nemotron-3.5-lightning:free` — current free-tier models per provider docs (checked 2026-12-05).
 - /court/resolve uses x402 library classes but verifies+settles BEFORE the handler (stock middleware settles after) — so the Court never spends the bounty on openCase without being paid.
@@ -44,6 +45,7 @@ If a run ends mid-way: check `git status`; uncommitted files in those areas are 
 - All JUROR_*_PK EMPTY, COURT_* EMPTY, all LLM keys EMPTY, NEWSDATA/NEWS keys EMPTY, SEPOLIA_RPC_URL EMPTY.
 
 ## HUMAN NEEDED (exact steps)
+0. **URGENT — nyaya.eth EXPIRED on Sepolia (2026-10-10 20:51 UTC).** ETHRegistry getState → AVAILABLE; latestOwner was the operator 0xbaeE…1a59; juror-a/b/c subnames also expired (findOwner = 0x0). Anyone can register it right now. Fix: fill `OPERATOR_PRIVATE_KEY` + `SEPOLIA_RPC_URL` and make sure 0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59 has ≥0.05 Sepolia ETH (ethglobal.com/faucet or Alchemy faucet); the autopilot then runs `node backend/scripts/fleet.js ens-recover` (renew/re-register parent, then subnames). If you can, renew it yourself in the ENS Sepolia app now.
 1. **Fill `backend/.env`** (the file currently has only PORT/NODE_ENV/FRONTEND_ORIGIN/HEDERA_* set):
    - `OPERATOR_PRIVATE_KEY` = the key for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (the deployed Resolver's operator + nyaya.eth owner). With this one key the agent can create the Court account, spawn new jurors and fund them itself.
    - `SEPOLIA_RPC_URL` (Alchemy/Infura Sepolia URL) — needed for ENS + anchor writes.

@@ -7,6 +7,9 @@ Until they're filled, nothing can be signed on Hedera or Sepolia, and no juror o
 **One key unlocks most of it:** with `OPERATOR_PRIVATE_KEY` (for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59`, Hedera `0.0.10465526`, ~219 HBAR) the autopilot creates the Court account, spawns and funds new jurors, and creates the HCS topics itself.
 Exact steps: docs/PROGRESS.md → HUMAN NEEDED.
 
+## ⚠️ nyaya.eth has EXPIRED on Sepolia (expired 2026-10-10)
+The juror subnames don't resolve, and anyone could register the name. That blocks the ENS prize until it's fixed. Renew it in the ENS Sepolia app if you can, or fill `OPERATOR_PRIVATE_KEY` + `SEPOLIA_RPC_URL` and fund the operator with Sepolia ETH. The autopilot will then renew it and re-create the subnames.
+
 ## What works now (code, verified without keys)
 - Court API: `/court/quote`, x402-gated `/court/resolve` (a real 402 challenge from Blocky402), `/court/cases/:id` reading real on-chain cases, `/court/ledger` reading the HCS mirror node.
 - Every evidence tool is behind real x402. The dummy payment path is deleted.
