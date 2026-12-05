@@ -1,13 +1,15 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-05 22:40 IST
+Updated: 2026-12-05 22:55 IST
 
 ## Next up
-1. Apply reviewer-backend-1 findings (P0-1..4,6 code) → commit.
-2. Integrate builder-runner (P0-5 runner.js) → reviewer → commit.
-3. Integrate builder-frontend (tokens, Home, Hire, Cases/Case detail, Ledger) → reviewer → smoke screenshots → commit.
-4. Re-check `backend/.env` every iteration: as soon as OPERATOR_PRIVATE_KEY is set → run §6b wallet setup (Court account, new jurors, funding), then `createTopics.js`, then a real quote→resolve→case run.
-3. Frontend: design research (docs/design/DESIGN.md) → tokens/components → Home, Hire the Court, Case detail, Court ledger.
-4. P0-5 runner (code), P0-7 deploy prep (render.yaml / vercel.json + HUMAN steps).
+(iteration 7, started 22:50 IST Dec 5 — keys still EMPTY in backend/.env)
+Running in parallel (uncommitted until integrated):
+- builder-runner: P0-5 runner (backend/src/services/runner/**, runFullCase.js refactor, /health in app.js, server.js).
+- builder-frontend: finishing UI revamp from the uncommitted token/lib work (frontend/**): Home, Hire the Court, Cases/Case detail, Ledger; demo trigger out of nav.
+- builder-fleet: P1-1 code + §6b juror identities from backend/src/config/fleet.json, services/fleet/**, scripts/fleet.js, routes/fleetRoutes.js.
+- reviewer-backend: fresh review of 5868982..8a9a7e7 backend (the previous review's findings were lost when the session ended).
+Then: apply review fixes (court/**) → reviewer on each builder diff → commit+push each → full E2E pass #1 → P1-2 Bloxchain code.
+If a run ends mid-way: check `git status`; uncommitted files in those areas are the builders' partial work. Build-check, then review and commit them.
 
 ## Done (task — commit hash — evidence link)
 - P0-0 tag `pre-agentic-markets` → f79ee88 already on origin (verified `git ls-remote --tags`).
