@@ -1,239 +1,273 @@
-const { OPENROUTER_API_KEY, OPENROUTER_API_URL, OPENROUTER_MODEL } = require('../config/env');
-const { getEthPrice } = require('./priceService');
-const { searchNewsData } = require('./newsService');
-
 /**
- * Tool definitions for the LLM
+ * One LLM entry point for the whole backend: complete(), backed by a fallback chain of FREE providers.
+ *
+ *   default:          openrouter (OPENROUTER_MODEL, Nemotron :free) -> groq (GROQ_MODEL) -> gemini (GEMINI_MODEL)
+ *   preferFast: true: groq -> openrouter -> gemini        (Court intake sits in the request path)
+ *
+ * All three speak the OpenAI chat-completions shape (Groq natively, Gemini via its OpenAI-compatible endpoint),
+ * so tools / tool_calls / response_format pass straight through.
+ *
+ * Rules (CLAUDE.md "LLMs: free tiers only"):
+ *  - A provider whose key is empty is skipped and the skip is recorded in `attempts`.
+ *  - HTTP 429 / 5xx / timeout: retried with small exponential backoff, then the next provider.
+ *  - HTTP 401 / 403: the provider is dropped for the life of the process (bad key), next provider.
+ *  - Any other failure (400, empty or malformed answer): next provider, no retry.
+ *  - Every provider failed: throw LlmUnavailableError with the full `attempts` trail. Never a made-up answer.
+ *  - The answer always says which provider and model produced it, so callers can show it honestly.
+ *  - Identical successful requests are served from an in-memory cache. Errors are never cached.
  */
-const tools = [
-  {
-    type: 'function',
-    function: {
-      name: 'get_price',
-      description: 'Get the current Ethereum price in USD',
-      parameters: { type: 'object', properties: {}, required: [] },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'search_news',
-      description: 'Search NewsData.io latest English news. Use exact, carefully ordered keywords. Only q, qInTitle, or qInMeta may be provided; image, video, removeduplicate, language, and all other URL parameters are fixed server-side.',
-      parameters: {
-        type: 'object',
-        properties: {
-          q: {
-            type: 'string',
-            description: 'Exact ordered keywords across article content.',
-          },
-          qInTitle: {
-            type: 'string',
-            description: 'Exact ordered keywords in the title.',
-          },
-          qInMeta: {
-            type: 'string',
-            description: 'Exact ordered keywords in metadata.',
-          },
-        },
-        additionalProperties: false,
-      },
-    },
-  },
-];
+const crypto = require('crypto');
+const env = require('../config/env');
 
-/**
- * Executes a tool call
- * @param {Object} toolCall - The tool call object
- * @returns {Promise<Object>}
- */
-async function executeToolCall(toolCall) {
-  if (toolCall.function.name === 'get_price') {
-    console.log('[llmService] Calling get_price...');
-    const result = await getEthPrice();
-    console.log('[llmService] get_price result:', result);
-    return result;
-  } else if (toolCall.function.name === 'search_news') {
-    const args = JSON.parse(toolCall.function.arguments || '{}');
-    console.log('[llmService] Calling search_news with args:', args);
-    const result = await searchNewsData(args);
-    console.log('[llmService] search_news returned', result.articles?.length || 0, 'articles');
-    return result;
-  } else {
-    console.warn('[llmService] Unknown tool called:', toolCall.function.name);
-    return { error: `Unknown tool: ${toolCall.function.name}` };
+const MAX_RETRIES_PER_PROVIDER = 2; // retries after the first try, only for 429 / 5xx / timeout
+const BASE_BACKOFF_MS = 600;
+const MAX_RETRY_AFTER_MS = 5000;
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 500;
+
+// Minimum spacing between calls to one provider, so a burst of juror calls stays under free-tier RPM limits.
+const MIN_INTERVAL_MS = { openrouter: 3000, groq: 2000, gemini: 4000 };
+
+class LlmUnavailableError extends Error {
+  constructor(attempts) {
+    const summary = attempts.map(a => `${a.provider}${a.model ? `(${a.model})` : ''}: ${a.error}`).join('; ');
+    super(`Every free LLM provider failed. ${summary}`);
+    this.name = 'LlmUnavailableError';
+    this.code = 'llm_unavailable';
+    this.attempts = attempts;
   }
 }
 
-/**
- * Sends a request to the OpenRouter API
- * @param {Array} messages - The conversation messages
- * @returns {Promise<Object>}
- */
-async function sendLLMRequest(messages) {
-  const requestBody = {
-    model: OPENROUTER_MODEL,
-    messages,
-    tools,
-    tool_choice: 'auto',
-  };
+function providerConfig(name) {
+  switch (name) {
+    case 'openrouter':
+      return {
+        name,
+        url: env.OPENROUTER_API_URL,
+        apiKey: env.OPENROUTER_API_KEY,
+        keyEnv: 'OPENROUTER_API_KEY',
+        model: env.OPENROUTER_MODEL,
+        extraHeaders: { 'HTTP-Referer': 'https://github.com/R-Abinav/nyaya', 'X-Title': 'Nyaya Court' },
+      };
+    case 'groq':
+      return { name, url: env.GROQ_API_URL, apiKey: env.GROQ_API_KEY, keyEnv: 'GROQ_API_KEY', model: env.GROQ_MODEL, extraHeaders: {} };
+    case 'gemini':
+      return { name, url: env.GEMINI_API_URL, apiKey: env.GEMINI_API_KEY, keyEnv: 'GEMINI_API_KEY', model: env.GEMINI_MODEL, extraHeaders: {} };
+    default:
+      throw new Error(`Unknown LLM provider ${name}`);
+  }
+}
 
-  const response = await fetch(OPENROUTER_API_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'http://localhost:3000',
-      'X-Title': 'Nyaya Prediction Market',
-    },
-    body: JSON.stringify(requestBody),
+function providerOrder(preferFast) {
+  return preferFast ? ['groq', 'openrouter', 'gemini'] : ['openrouter', 'groq', 'gemini'];
+}
+
+/** Providers that answered 401/403 once: their key is wrong, so they stay out until the process restarts. */
+const droppedProviders = new Map(); // name -> reason
+
+// --- per-provider pacing ---------------------------------------------------------------------------------
+const nextSlotAt = new Map();
+async function waitForSlot(provider) {
+  const now = Date.now();
+  const slot = Math.max(now, nextSlotAt.get(provider) || 0);
+  nextSlotAt.set(provider, slot + (MIN_INTERVAL_MS[provider] || 0));
+  if (slot > now) await sleep(slot - now);
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// --- cache -------------------------------------------------------------------------------------------------
+const cache = new Map(); // key -> { expiresAt, value }
+
+function cacheKey(request) {
+  return crypto.createHash('sha256').update(JSON.stringify(request)).digest('hex');
+}
+
+function cacheGet(key) {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt < Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function cacheSet(key, value) {
+  if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value);
+  cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, value });
+}
+
+// --- request shaping ---------------------------------------------------------------------------------------
+
+/** Only standard OpenAI message fields, so a transcript started on one provider can continue on another. */
+function sanitizeMessages(messages) {
+  return messages.map(m => {
+    const out = { role: m.role, content: m.content ?? (m.tool_calls ? null : '') };
+    if (m.tool_calls && m.tool_calls.length) {
+      out.tool_calls = m.tool_calls.map(tc => ({
+        id: tc.id,
+        type: 'function',
+        function: { name: tc.function.name, arguments: typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments ?? {}) },
+      }));
+    }
+    if (m.role === 'tool') out.tool_call_id = m.tool_call_id;
+    if (m.name && m.role !== 'tool') out.name = m.name;
+    return out;
   });
+}
 
-  console.log('[llmService] Response status:', response.status, response.statusText);
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('[llmService] API error response:', errorText);
-    throw new Error(`OpenRouter API error: ${response.status} ${response.statusText}`);
+function buildBody({ model, messages, tools, maxTokens, temperature, jsonMode }) {
+  const body = { model, messages };
+  if (tools && tools.length) {
+    body.tools = tools;
+    body.tool_choice = 'auto';
   }
+  if (maxTokens) body.max_tokens = maxTokens;
+  if (typeof temperature === 'number') body.temperature = temperature;
+  if (jsonMode) body.response_format = { type: 'json_object' };
+  return body;
+}
 
-  const data = await response.json();
-  console.log('[llmService] Response body:', JSON.stringify(data, null, 2));
+function stripJsonFences(text) {
+  const trimmed = String(text).trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1] : trimmed;
+}
 
-  // Check for API-level errors
-  if (data.error) {
-    console.error('[llmService] API returned error:', data.error);
-    throw new Error(`OpenRouter error: ${data.error.message || JSON.stringify(data.error)}`);
+/** Turns a raw provider response into { message } or throws a descriptive, non-retryable error. */
+function extractMessage(data, jsonMode) {
+  if (data && data.error) {
+    const err = new Error(`provider error: ${data.error.message || JSON.stringify(data.error).slice(0, 200)}`);
+    const code = Number(data.error.code);
+    if (code === 429 || code >= 500) err.retryable = true;
+    throw err;
   }
+  const raw = data && Array.isArray(data.choices) && data.choices[0] && data.choices[0].message;
+  if (!raw) throw new Error('response had no choices');
 
-  return data;
+  const toolCalls = Array.isArray(raw.tool_calls) && raw.tool_calls.length
+    ? raw.tool_calls.map((tc, i) => ({
+      id: tc.id || `call_${i}`,
+      type: 'function',
+      function: {
+        name: tc.function && tc.function.name,
+        arguments: typeof tc.function?.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function?.arguments ?? {}),
+      },
+    }))
+    : undefined;
+  let content = typeof raw.content === 'string' ? raw.content : null;
+
+  if (!toolCalls && (!content || !content.trim())) throw new Error('response had neither content nor tool_calls');
+  if (toolCalls && toolCalls.some(tc => !tc.function.name)) throw new Error('response had a tool call without a function name');
+
+  if (jsonMode && !toolCalls) {
+    content = stripJsonFences(content);
+    try {
+      JSON.parse(content);
+    } catch {
+      throw new Error('jsonMode requested but the response was not valid JSON');
+    }
+  }
+  return { role: 'assistant', content, tool_calls: toolCalls };
+}
+
+async function callProviderOnce(provider, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), env.LLM_TIMEOUT_MS);
+  try {
+    const response = await fetch(provider.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        'Content-Type': 'application/json',
+        ...provider.extraHeaders,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const text = (await response.text().catch(() => '')).slice(0, 300).replace(/\s+/g, ' ');
+      const err = new Error(`HTTP ${response.status}${text ? `: ${text}` : ''}`);
+      err.status = response.status;
+      err.retryable = response.status === 429 || response.status >= 500;
+      // Gemini answers a bad key with 400 INVALID_ARGUMENT "Please pass a valid API key", not 401.
+      err.auth = response.status === 401 || response.status === 403 || (response.status === 400 && /api key/i.test(text));
+      const retryAfter = Number(response.headers.get('retry-after'));
+      if (Number.isFinite(retryAfter) && retryAfter > 0) err.retryAfterMs = retryAfter * 1000;
+      throw err;
+    }
+    return await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const err = new Error(`timeout after ${env.LLM_TIMEOUT_MS} ms`);
+      err.retryable = true;
+      throw err;
+    }
+    if (error.status === undefined && error.retryable === undefined) error.retryable = true; // network failure
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Generates a prediction using LLM with tool calling
- * @param {string} question - The prediction question
- * @returns {Promise<Object>}
+ * @returns {Promise<{ message: { content: string|null, tool_calls?: Array }, provider: 'openrouter'|'groq'|'gemini',
+ *   model: string, attempts: Array<{ provider, model, error }>, cached?: boolean }>}
+ * @throws {LlmUnavailableError}
  */
-async function generatePrediction(question) {
-  console.log('[llmService] Received question:', question || '(default)');
+async function complete({ messages, tools, preferFast = false, maxTokens, temperature, jsonMode = false } = {}) {
+  if (!Array.isArray(messages) || messages.length === 0) throw new TypeError('complete() needs a non-empty messages array');
 
-  const messages = [
-    {
-      role: 'system',
-      content: 'You are a financial analyst AI. Use the available tools to gather information. For NewsData.io searches, choose careful exact ordered keywords in q, qInTitle, or qInMeta because poor keyword order may return no results. Consider recent trends, sentiment, and relevant events. Provide a prediction with a verdict (yes/no) and confidence level (0-100%). Answer concisely.',
-    },
-    {
-      role: 'user',
-      content: (question || 'Will Ethereum be above $3,000 at 5 p.m. UTC today?') + ' Use the tools to check the current price and recent news, then provide your analysis.',
-    },
-  ];
+  const cleanMessages = sanitizeMessages(messages);
+  const key = cacheKey({ messages: cleanMessages, tools: tools || null, maxTokens: maxTokens || null, temperature: temperature ?? null, jsonMode });
+  const cached = cacheGet(key);
+  if (cached) return { ...cached, message: { ...cached.message }, cached: true };
 
-  console.log('[llmService] Sending initial request to OpenRouter...');
-  console.log('[llmService] API key present:', !!OPENROUTER_API_KEY);
-
-  let data = await sendLLMRequest(messages);
-
-  if (!data.choices?.length) {
-    console.error('[llmService] No choices in response — API error or model issue');
-    throw new Error('OpenRouter returned no choices');
-  }
-
-  let assistantMessage = data.choices[0].message;
-  let toolCallCount = 0;
-  const toolsCalled = [];
-  let iteration = 0;
-
-  // Handle tool calls in a loop
-  const MAX_ITERATIONS = 10;
-  while (assistantMessage.tool_calls?.length > 0) {
-    iteration++;
-
-    if (iteration > MAX_ITERATIONS) {
-      console.error('[llmService] Max iterations reached, stopping tool call loop');
-      break;
+  const attempts = [];
+  for (const name of providerOrder(preferFast)) {
+    const provider = providerConfig(name);
+    if (!provider.apiKey) {
+      attempts.push({ provider: name, model: provider.model, error: `skipped: ${provider.keyEnv} is not set` });
+      continue;
+    }
+    if (droppedProviders.has(name)) {
+      attempts.push({ provider: name, model: provider.model, error: `skipped: ${droppedProviders.get(name)}` });
+      continue;
     }
 
-    console.log(`[llmService] Tool-call loop iteration ${iteration}, tools:`, assistantMessage.tool_calls.map(t => t.function.name));
-    messages.push(assistantMessage);
-
-    for (const toolCall of assistantMessage.tool_calls) {
-      toolCallCount++;
-      toolsCalled.push(toolCall.function.name);
-
-      const toolResult = await executeToolCall(toolCall);
-
-      messages.push({
-        role: 'tool',
-        tool_call_id: toolCall.id,
-        content: JSON.stringify(toolResult),
-      });
-    }
-
-    console.log(`[llmService] Sending follow-up request (iteration ${iteration})...`);
-
-    try {
-      data = await sendLLMRequest(messages);
-
-      if (!data.choices?.length) {
-        console.error('[llmService] No choices in follow-up response, full data:', JSON.stringify(data, null, 2));
-
-        // If we have a partial response, use it
-        if (assistantMessage.content) {
-          console.warn('[llmService] Using last valid assistant message');
+    const body = buildBody({ model: provider.model, messages: cleanMessages, tools, maxTokens, temperature, jsonMode });
+    for (let attempt = 0; attempt <= MAX_RETRIES_PER_PROVIDER; attempt++) {
+      try {
+        await waitForSlot(name);
+        const data = await callProviderOnce(provider, body);
+        const message = extractMessage(data, jsonMode);
+        const result = { message, provider: name, model: data.model || provider.model, attempts };
+        cacheSet(key, { message, provider: result.provider, model: result.model, attempts: [...attempts] });
+        return result;
+      } catch (error) {
+        attempts.push({ provider: name, model: provider.model, error: error.message });
+        if (error.auth) {
+          droppedProviders.set(name, `dropped after ${error.message.split(':')[0]} (check ${provider.keyEnv}); restart to retry`);
           break;
         }
-
-        throw new Error('OpenRouter returned no choices on follow-up');
+        if (!error.retryable || attempt === MAX_RETRIES_PER_PROVIDER) break;
+        const backoff = Math.min(error.retryAfterMs || BASE_BACKOFF_MS * 2 ** attempt, MAX_RETRY_AFTER_MS);
+        await sleep(backoff);
       }
-
-      assistantMessage = data.choices[0].message;
-    } catch (error) {
-      console.error('[llmService] Error in follow-up request:', error.message);
-
-      // If we have a previous valid message, use it as fallback
-      if (assistantMessage.content) {
-        console.warn('[llmService] Using last valid assistant message as fallback');
-        break;
-      }
-
-      throw error;
     }
   }
-
-  console.log('[llmService] Final answer received, verdict extraction...');
-
-  // Ensure we have content to analyze
-  if (!assistantMessage.content) {
-    console.error('[llmService] No content in final assistant message');
-    return {
-      verdict: 'no',
-      analysis: 'Unable to generate prediction due to API issues. Please try again.',
-      toolCallCount,
-      toolsCalled,
-      error: 'No content in final response',
-    };
-  }
-
-  // More robust verdict extraction
-  const content = assistantMessage.content.toLowerCase();
-  let verdict = 'no'; // default to no
-
-  // Check for explicit yes/no patterns
-  if (content.includes('verdict: yes') || content.includes('verdict:yes')) {
-    verdict = 'yes';
-  } else if (content.includes('verdict: no') || content.includes('verdict:no')) {
-    verdict = 'no';
-  } else if (content.match(/\byes\b/i) && !content.match(/\bno\b/i)) {
-    verdict = 'yes';
-  }
-
-  return {
-    verdict,
-    analysis: assistantMessage.content,
-    toolCallCount,
-    toolsCalled,
-  };
+  throw new LlmUnavailableError(attempts);
 }
 
-module.exports = {
-  generatePrediction,
-};
+/** Which providers are configured, for /health and the UI. Never exposes key values. */
+function providerStatus() {
+  return ['openrouter', 'groq', 'gemini'].map(name => {
+    const p = providerConfig(name);
+    return { provider: name, model: p.model, configured: Boolean(p.apiKey), dropped: droppedProviders.get(name) || null };
+  });
+}
+
+module.exports = { complete, LlmUnavailableError, providerStatus };
