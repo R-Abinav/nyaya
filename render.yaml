@@ -1,0 +1,43 @@
+# Render Blueprint for the Nyaya backend (Express API + Court + juror runner).
+# HUMAN: Render dashboard → New → Blueprint → this repo. Then set every `sync: false` var in the dashboard
+# (copy from your local backend/.env). DATABASE_URL: a free Postgres (Render/Neon/Supabase).
+services:
+  - type: web
+    name: nyaya-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: HEDERA_RPC_URL
+        value: https://testnet.hashio.io/api
+      - key: HEDERA_MIRROR_NODE
+        value: https://testnet.mirrornode.hedera.com
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      - key: OPERATOR_PRIVATE_KEY
+        sync: false
+      - key: COURT_ACCOUNT_ID
+        sync: false
+      - key: COURT_PRIVATE_KEY
+        sync: false
+      - key: HCS_LEDGER_TOPIC_ID
+        sync: false
+      - key: HCS_VERDICT_TOPIC_ID
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NEWSDATA_API_KEY
+        sync: false
