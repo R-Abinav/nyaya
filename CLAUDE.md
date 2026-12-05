@@ -1,94 +1,87 @@
 # Nyaya
 
-Hackathon project for ETHOnline 2026 (submission deadline mid-September 2026). Team of two.
+**Current goal: ETHGlobal Agentic Markets (async), Continuity track.**
+**Hard deadline: Sunday Dec 6, 2026, 12:00 pm EST = 10:30 pm IST. Target submission: 9:30 pm IST.**
+The task list lives in `docs/AGENTIC-MARKETS-PLAN.md`. Read it first, work top to bottom, and tick boxes as you finish them.
+When running unattended, also follow `AUTOPILOT.md` (how to operate: progress file, subagents, review, E2E browser passes, checkpoints, code freeze).
 
-## What we are building
+Nyaya was first built for ETHOnline 2026. Everything up to commit `f79ee88` (tagged `pre-agentic-markets`) is prior work. Everything after it is new work for this event and must be described that way.
 
-A market in AI jurors.
+## What Nyaya is
 
-Three AI juror agents investigate real-world questions ("cases"), paying per investigation via x402. Each juror rules independently on every case through commit-reveal, staking an amount scaled to its own confidence. Once the case resolves against an objectively checkable source, each juror is scored independently: correct jurors split the case's reward pool in proportion to stake, and incorrect jurors are slashed.
+**A court that other agents hire.** Anyone (a person with a wallet, or an agent paying over x402) asks Nyaya to settle a real-world question. AI jurors investigate, pay per evidence call over x402, commit-reveal a verdict with a stake scaled to their confidence, and are scored against an independently checked outcome. Correct jurors split the pool; wrong jurors are slashed.
 
-Each juror has an ATS-issued share token whose price tracks the juror's return on capital. Anyone can buy shares in a juror they think will keep performing, and holders receive 20% of the juror's net profit on every winning case, declared through ATS and paid by our distributor.
+Each juror has an ATS share token priced off its return on capital. **Nobody bets on case outcomes. You invest in the judges, not the outcomes.** Cases exist to give jurors work and a track record. See `docs/PRIOR-ART.md` before changing that.
 
-Nobody bets on case outcomes. Cases exist only to generate each juror's track record. The juror share market is the entire product surface. See `docs/PRIOR-ART.md` before proposing changes to it.
+## Repo map (as it actually is)
+
+```
+backend/                    Express API + juror agent runtime (CommonJS, Node)
+  src/services/jurorAgent.js        juror reasoning loop, tools, commit-reveal
+  src/services/x402HederaGateway.js real x402 on Hedera via Blocky402 (server side)
+  src/services/x402HederaClient.js  real x402 payer (juror hot wallets)
+  src/services/x402Gateway.js       LEGACY dummy payment path: to be removed (plan task P0-4)
+  src/config/contracts.js           ethers reads against live deployments
+  scripts/runFullCase.js            investigate → commit → reveal orchestration
+  prisma/                           Postgres schema (contains legacy betting models)
+frontend/                   React + Vite + Tailwind + wagmi/viem
+packages/contracts/         Solidity + Foundry, deployed to Hedera testnet + Sepolia
+  src/jury/                 JurorTreasury.sol, NyayaResolver.sol
+  src/shares/               JurorShareMarket.sol, JurorShareDistributor.sol
+  src/anchor/               NyayaAnchor.sol (Sepolia)
+  script/ens|ats|resolver|anchor/   operational scripts (ENS setup, ATS issuance, open/check/settle, relay)
+docs/                       ARCHITECTURE, PRIOR-ART, SPONSOR-REQUIREMENTS, TESTNET-EVIDENCE, AGENTIC-MARKETS-PLAN
+```
+
+The older map (`packages/agent`, `packages/web`, `packages/evidence-gateway`, subgraph, MCP server) described a plan, not the code. Do not create those packages. If something here is wrong, check with `ls` and fix this file.
+
+`.claude/rules/*.md` have `paths:` frontmatter pointing at `packages/web/**` etc., so they never load. Plan task P0-0 fixes the paths to `frontend/**`, `backend/**`, `packages/contracts/**`.
+
+## Which chain holds what
+
+- **Hedera testnet:** money and tokens. Resolver (treasuries, commit-reveal, stakes, settlement), ATS juror shares + share market, all x402 settlement, and (new) HCS topics for the Court ledger and verdict log.
+- **Sepolia:** identity. ENSv2 `nyaya.eth` with juror subnames, Enhanced Access Control (operator writes scores, a juror writes only its own profile/strategy), the anchor contract, and (new) the Bloxchain governed account for the fleet manager.
+- The link between them is one operator key relaying already-public results. **It is not a bridge. Never call it one.**
+
+## Partner prizes we target (pick exactly these 3 at submission)
+
+1. **Hedera** — Most Profitable Agent ($7k), Smartest DeFi Agent ($7k), Built on Hedera Continuity ($1k split).
+2. **ENS** — Best Integration of AI Agents with ENSv2 ($5k). **Requires a working live demo link; a video alone does not qualify.** Names must resolve on Sepolia, with no hard-coded values.
+3. **ParticleCS / Bloxchain** — Best Governed Agentic App ($1.75k). Needs latest @bloxchain/contracts + @bloxchain/sdk at official Sepolia addresses, and a video showing one allowed and one rejected action enforced on-chain.
+
+Exact requirements: `docs/AGENTIC-MARKETS-PLAN.md` § Prize requirements. Do not claim a track is met until every listed requirement has evidence (a tx hash, a live URL, or a file).
+
+## Non-negotiables (judged criteria, not preferences)
+
+1. **Live testnet only. No mocks.** No stub responses, hardcoded prices, fake tx hashes, seeded fake balances, or "demo mode" paths, not even temporarily. If an upstream or testnet call fails, surface the failure in data and UI. Never route around it with fake data.
+2. **Every number in the UI traces to chain or a live API.** Balances, prices, ledgers and juror stats are read from Hedera (JSON-RPC relay or mirror node), Sepolia, or the backend reading those. Never from constants.
+3. **Never claim a guarantee you did not verify.** The operator reports outcomes; the payout is stake-weighted parimutuel. Say exactly that. Label operator-reported outcomes as such in the UI.
+4. **Reproducible resolution only.** Only case types whose outcome a public script can re-check from public data (launches, flights, weather, GitHub stats, news-verifiable events). Reject opinion questions and coin flips ("will ETH go up in 5 minutes") at intake.
+5. **Commit-reveal stays mandatory.**
+6. **Secrets live only in `.env`** (gitignored). Never in source, tests, logs, or commit messages. New keys this event: `COURT_PRIVATE_KEY`, `COURT_ACCOUNT_ID`, `HCS_LEDGER_TOPIC_ID`, `HCS_VERDICT_TOPIC_ID`, Bloxchain keys. Add them to `.env.example` with empty values.
+7. **Real commit history.** Small commits with clear messages (`feat(court): …`, `fix(runner): …`), pushed often. Never squash. ETHGlobal may disqualify big single commits.
+8. **AI-use attribution is required by ETHGlobal.** Keep `AI_USAGE.md` current: which files and features were AI-assisted and how. Commit the plan docs too, since spec files and prompts must be in the repo.
 
 ## Commands
 
 ```bash
-pnpm install                      # install all workspaces
-pnpm -F contracts build           # forge build
-pnpm -F contracts test            # forge test
-pnpm -F contracts deploy:hedera   # forge create + cast via the Hedera deploy script (forge script can't fork through Hashio)
-pnpm -F contracts deploy:sepolia  # forge script against the sepolia RPC endpoint
-pnpm -F agent dev                 # run a juror agent against one case
-pnpm -F evidence-gateway dev      # run the x402 gateway locally
-pnpm -F subgraph codegen && pnpm -F subgraph deploy
-pnpm -F mcp-server dev
-pnpm -F web dev                   # Vite dev server
+# contracts
+cd packages/contracts && forge build && forge test
+# backend
+cd backend && npm install && npx prisma generate && npm run dev
+# frontend
+cd frontend && npm install && npm run dev
 ```
+Check `package.json` scripts if these differ. Use what's there, and update this section if you change them.
 
-## Stack
+## Dependencies
 
-- pnpm workspaces monorepo, TypeScript everywhere except contracts (Solidity) and subgraph mappings (AssemblyScript)
-- Contracts: Solidity + Foundry. One `contracts` package with two RPC endpoints, `hedera` and `sepolia`, in `foundry.toml`. The pnpm scripts wrap `forge`
-- Agent, gateway, MCP server: Node + TypeScript, ethers v6
-- Juror models: all three jurors run NVIDIA Nemotron (free tier) via OpenRouter, differentiated by system prompt and tool preferences, not by model
-- Evidence: the resolution checker's raw evidence and every juror's evidence trail are pinned to IPFS (Pinata free tier), with only the CID on-chain
-- ATS: call Asset Tokenization Studio's **contracts** directly with ethers, using the ABIs published in `@hashgraph/asset-tokenization-contracts`. Not the SDK: `@hashgraph/asset-tokenization-sdk` v8.0.0 has no headless signer (`SupportedWallets` is MetaMask, WalletConnect, DFNS, Fireblocks, AWS KMS), and `Network.connect` expects a browser wallet, so a Node script holding a private key cannot drive it. Do not use the undocumented `RPCTransactionAdapter.setSignerOrProvider` seam either; it depends on internals their docs do not cover. Hedera's track text allows "SDK, contracts, web app, or a combination", and ATS's compliance registry, roles and dividend snapshots do the same work whichever entry point calls them. Still never run ATS's reference web app or its Postgres-backed Mass Payout app: a script is reproducible by judges, a manual MetaMask flow is not
-- Frontend: React + Vite + Tailwind + shadcn/ui. `lightweight-charts` for the ticker
-- Wallet: MetaMask + wagmi + ethers over Hedera's EVM JSON-RPC relay. Do not add HashConnect or HashPack
+Pre-approved for this event: `@hashgraph/sdk` (HCS topics + messages), `@bloxchain/sdk`, `@bloxchain/contracts`. Anything else: prefer what's already installed. If it's genuinely needed, add it and note why in the commit message.
 
-## Repo map
+## Working style
 
-```
-packages/contracts/          Solidity, Foundry, Hedera + Sepolia
-packages/subgraph/           AssemblyScript mappings over the Sepolia anchor
-packages/agent/              juror agent runtime
-packages/evidence-gateway/   x402-gated API the jurors pay to query
-packages/resolution-checker/ operator's per-case-type outcome scripts (ground truth, separate trust boundary)
-packages/mcp-server/         "Ask Nyaya" MCP server over the subgraph
-packages/shared/             shared types and contract ABIs
-packages/web/                React frontend
-```
-
-## Which chain holds what
-
-Hedera testnet holds money and tokens: the resolver (juror treasuries, commit-reveal, stakes, settlement), the ATS-issued juror shares and their return-scaled share market, and the Evidence Gateway's settlement.
-
-Sepolia holds identity and read paths: ENSv2 juror subnames with Enhanced Access Control roles and a permissioned score record, and a small anchor contract that mirrors finalised results so a standard subgraph can index them.
-
-Hedera has no hosted Subgraph Studio support, which is the entire reason for the Sepolia anchor. Do not propose indexing Hedera directly. The link between the two chains is one operator key writing already-public results to the anchor. It is not a bridge and must never be described as one.
-
-## Non-negotiables
-
-These are judged criteria, not preferences. Violating any of them can disqualify a sponsor prize.
-
-1. **Live testnet data only.** Every sponsor track we target explicitly disqualifies mocked, local-only, or static datasets. No stub responses, no hardcoded prices, no fake transaction hashes, not even temporarily. Every case type uses a real live data source. If something cannot be called yet, leave it unimplemented and say so.
-2. **Never claim a guarantee we did not verify.** If a signature check, a TEE attestation, or a payment proof does not actually verify, record the failure honestly in the data model and surface it in the UI. The same applies to the mechanism: the operator is a trusted reporter, and the payout rule is a stake-weighted parimutuel and nothing stronger. Say so. Judges reward this and punish the opposite.
-3. **Independently reproducible resolution.** A case's outcome must be reproducible by anyone re-running the same public resolution-checker script against the same public data, even though the contract cannot read the source directly. Never introduce a case type whose correctness depends on juror opinion. That collapses the slashing mechanic.
-4. **No coin-flip case types.** Never support, or show on stage, a case where research cannot improve the odds (for example "will ETH go up in the next 5 minutes"). The whole economic story depends on evidence paying for itself.
-5. **Commit-reveal is mandatory.** Jurors commit before the deadline and reveal after it. Without it, a juror could copy the others and spend nothing on evidence.
-6. **Never commit secrets.** Private keys and API keys live in `.env`, which is gitignored. Never paste a key into source, a test, or a commit message.
-7. **Real commit history.** Many small commits throughout. Never squash the project into one commit at the end; some sponsors explicitly disqualify that.
-
-## Sponsor tracks we are judged on
-
-Three partner selections. Each partner's sub-tracks all count under its one slot.
-
-- **Hedera**: AI and Agentic Payments (host a live x402-gated service and have an agent complete a real paid request end to end), plus Tokenization of Anything (juror shares issued and managed through Asset Tokenization Studio, and the share market itself is the secondary market for ATS assets that Hedera says it does not have today).
-- **ENS**: Best Use of ENSv2 on Sepolia. Juror subnames, Enhanced Access Control roles separating who may write a juror's score from what the juror may write about itself, Permissioned Resolver records. Must be central, not cosmetic.
-- **The Graph**: AI Tooling or AI Use Case. Subgraph plus an MCP server that does real reasoning over juror history, not raw query printing.
-
-Read `docs/SPONSOR-REQUIREMENTS.md` before claiming any track is satisfied.
-
-## Where the detail lives
-
-- `docs/ARCHITECTURE.md` — full system design, scoring math with worked example, treasury, case types, limitations
-- `docs/PRIOR-ART.md` — what similar projects already won with, and what we must not converge onto
-- `docs/SPONSOR-REQUIREMENTS.md` — verbatim qualification requirements per track
-- `docs/TESTNET-EVIDENCE.md` — the real Hedera transactions proving each step actually works on testnet
-- `.claude/rules/` — conventions that load automatically when you open files in a given package
-
-## Working style for this repo
-
-Prefer the smallest change that makes the loop work end to end. Get an ugly path fully working across both chains before adding polish anywhere. When a testnet call fails, report the actual error rather than routing around it with a mock. Ask before adding a dependency that is not already in the workspace.
+- **The deadline beats perfection.** Follow the plan's priority order. Get each P0 working end to end on testnet before touching the next tier.
+- After each task: run it for real on testnet, record tx hashes and IDs in `docs/TESTNET-EVIDENCE.md`, commit, push.
+- When a testnet call fails, report the real error and fix the cause. If something can't be made real in time, cut it and say so in the README's limitations. Never fake it.
+- Don't refactor working ETHOnline code that isn't on the plan.
+- Things only the human can do (faucet funding, Discord outreach, hosting env vars, recording the video, submission forms) are listed in the plan under **HUMAN**. Prepare everything around them and leave a clear note. Don't block on them.

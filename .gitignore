@@ -153,3 +153,6 @@ backend/scripts/.runs/
 # reasoningTrailStore.js's file-backed store — generated per run, shared across the server and
 # demo-trigger child processes, not repo content
 backend/data/
+logs/
+.env
+*.env
