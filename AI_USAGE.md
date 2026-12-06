@@ -35,8 +35,9 @@ All of the following were written by Claude Code, reviewed by a separate reviewe
 - **x402 for every evidence tool** (`backend/src/services/x402HederaGateway.js`, `jurorAgent.js`). Removal of the dummy payment path (`x402Gateway.js`).
 - **LLM provider fallback chain** (`backend/src/services/llmService.js`): OpenRouter, then Groq, then Gemini, with provider and model attribution.
 - **Automatic case runner** (`backend/src/services/runner/*`, Prisma migration `0004_runner_case`).
-- **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/*`, `backend/src/config/jurors.js`).
-- **Bloxchain governed account config** (`packages/contracts/script/bloxchain/*`).
+- **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/*` incl. `governance.js`, `backend/src/config/jurors.js`, `backend/scripts/fleet.js`, `backend/src/routes/fleetRoutes.js`).
+- **Bloxchain governed account scripts** (`packages/contracts/script/bloxchain/*`: config, deploy, policy, allowed and rejected action).
+- **Autopilot docs:** `docs/DEMO-RUNBOOK.md`, `docs/e2e/*` (E2E reports written by a separate tester agent driving a real browser with Playwright).
 - **Legacy outcome-betting removal** (commit `58dcd9d`).
 - **Frontend revamp** (`frontend/src/**`): Home, Hire the Court, Court ledger, case timeline, shared kit components, formatting helpers, styles, Tailwind config.
 - **Deploy configs:** `render.yaml` and `frontend/vercel.json`.
