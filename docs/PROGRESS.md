@@ -1,7 +1,9 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 15:50 IST (iteration 91)
+Updated: 2026-12-06 16:00 IST (iteration 92)
 
 ## Next up
+- **(iter 92, 16:00 IST)** Render STILL stale at 15:55 (live /health has no `runner.host`, `ok:false`) and frontend `lib/format.ts:131` HCS link still unfixed (Abinav's session owns frontend). Both stay the only blockers to STATUS: DONE. Re-check each iteration; don't edit frontend/ or hosting.
+- Local note: the Excalidraw MCP server (pid 34725) listens on 127.0.0.1:3000 while our backend listens on [::]:3000. `curl localhost:3000` reaches ours via ::1, but use `http://[::1]:3000` in scripts to be sure. The live link (Render) is unaffected.
 - **(iter 91, 15:55 IST) To reach STATUS: DONE:** (a) Abinav's session fixes frontend `lib/format.ts:131` HashScan HCS link (E2E #5 B1; my cross-session message was HELD undelivered, so the frontend items live only in docs/e2e/2026-12-06-1545/REPORT.md + STATUS.md) — verify on https://nyaya-court.vercel.app/ledger that SEQ links open /transaction/<ts>; (b) Render redeployed to ≥ d35515e (/health `runner.host`='remote', `/fleet` juror-6 active) — HUMAN/Abinav's session. Once both are verified (quick re-check of journeys 4–7 on the live link), write STATUS: DONE. Don't edit frontend/.
 - Gemini fix 41567ca (thought_signature) is unverified live: Gemini quota is exhausted ("exceeded your current quota") and OpenRouter hit free-models-per-day at ~15:45; only Groq answers. Re-test with /tmp-style 2-turn tool call when quota returns.
 - **(iter 91, 15:50 IST) NOW:** E2E pass #5 running (docs/e2e/2026-12-06-1545/). Fix backend journey blockers only; UI bugs → note for Abinav's session (frontend is theirs). Then STATUS: DONE if green. Local backend must keep running until #15/#16 settle ~19:50 IST.
@@ -25,6 +27,7 @@ Updated: 2026-12-06 15:50 IST (iteration 91)
 Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 14:52 (allowed + 2 rejected on Sepolia). Old juror keys don't exist → retire/spawn confirmed. Pinata JWTs present → restart pending (step 1).
 
 ## Done (task — commit hash — evidence link)
+- (iter 92) juror-5 promoted by runner after case 17 (eb7424b). juror-5 ATS token NYJ5 0x4885…9133 (deployEquity 0x3348…afd2, register 0x021e…f616, control list true ×2, price 1.995 ℏ) + real buy 0.25 NYJ5 by test payer (0x1b1f…6eea) — see git log "feat(ats): juror-5"; evidence in TESTNET-EVIDENCE.
 - (iter 91) Reviewer fix: Gemini thought_signature + no retry on timeout/daily-quota — 41567ca. Case #17 (first paid Render /court/resolve) settled, outcome no, juror-5/6 correct, juror-4 declined — evidence. E2E #5 report 70d88b4 (no failed journeys; B1 frontend link + B3 Render stale pending).
 - (iter 91) Judge fixes ALL 5 done: README (1122236); era toggle + muted retired + E2E#4 minors (36f9916, frontend now handed to Abinav); juror-6 NYJ6 + buy (1122236); per-juror LLM (3284401, live: case 17 shows preferred/fallback); flight cases #15/#16 over x402 settling ~19:47 IST (fdc2219). Render paid path verified: case #17 hired via onrender.com /court/resolve, local runner picked it up. /health remote-runner heartbeat fix d35515e. Vercel redeployed 15:42.
 - (iter 91) Judge fix 1 README consistency + DIVE + live link — 1122236. Judge fix 3: juror-6 (promoted on case 14) ATS token NYJ6 0xcf03…a05d + real buy 0.70 shares by test payer — 1122236 (evidence). Judge fix 2 (on-chain half): stalled #2/#5/#7/#9 cancelled — 1122236. E2E #4 fixes (HashScan tx links, /hcs/:topic/:seq, withdrawn spend) — 3f6f2ab.
@@ -66,6 +69,7 @@ Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 14:52 (allowed
 - (see Next up)
 
 ## Decisions (decision — why)
+- Issued juror-5's ATS token as soon as it was promoted (iter 92) — it is the best live juror (3/3, +99.5%), so the demo can contrast a winning judge (1.995 ℏ) with the slashed one (juror-6, ≈0.86 ℏ) under the same pricing rule. Cost ≈13 ℏ operator gas (15M gas limit, Hedera bills ≥80%); operator left ≈43 ℏ, enough for runner settles/relays.
 - Item 5 demo cases = flight-delay, not rocket-launch — LL2 lists no launch Dec 6 10:00–15:00 UTC (next: OneWeb 21, Dec 7 15:50 UTC). Picked aircraft cruising toward Europe over Pakistan (KLM844 484cbb, AFR157 3965a6) so OpenSky coverage over Turkey/Europe is likely at resolution ~14:00 UTC; no schedule API is wired, so outcomes are genuinely unknown to us.
 - juror-6 ATS issuance reused its real keys via JUROR_PK/HOT_PK (script's reuse mode), so no throwaway keys were printed.
 - Bloxchain BROADCASTER_ROLE recomputed (keccak256) — @bloxchain/sdk 2.0.2 ROLES export is hex-of-hex (66 bytes), viem rejects it; asserted equal to EngineBlox.BROADCASTER_ROLE.

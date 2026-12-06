@@ -1,5 +1,5 @@
 # Nyaya: status for Abinav
-Updated: 2026-12-06 ~15:55 IST (iteration 91)
+Updated: 2026-12-06 ~16:00 IST (iteration 92)
 
 ## ✅ What works now
 - **Live:** https://nyaya-court.vercel.app (frontend, redeployed 15:42 with the judge-review UI batch) and https://nyaya-court.onrender.com (API, `RUNNER_ENABLED=false`). The local backend on :3000 is the only runner.
@@ -11,6 +11,7 @@ Updated: 2026-12-06 ~15:55 IST (iteration 91)
   4. **Each juror line asks its own LLM first:** skeptic Gemini, pragmatist Groq, maverick OpenRouter. The answering provider and any fallback are recorded and shown (3284401). Gemini is returning 503 "high demand" right now, so juror-4 currently falls back (shown honestly).
   5. **Flight cases for the recording:** **#15** (KLM844) and **#16** (AFR157), both hired over x402. Commits close ~16:37 IST; they resolve ~**19:47 IST** and the runner settles them within 1–2 min.
 - **The `/health` runner on Render** now reports "running on the operator's machine" when the shared heartbeat is fresh, instead of "degraded" (d35515e, backend only). The UI can show `runner.note` / `runner.host` in your declutter pass.
+- **juror-5 can now be invested in too.** The runner promoted it after case #17 (3 of 3 correct, +99.50% return). Its ATS token **NYJ5** [`0x4885…9133`](https://hashscan.io/testnet/contract/0x4885983f71e45358885D975AdD5CcAdd16D59133) is priced at 1.995 ℏ, and a first real buy of 0.25 shares went through ([tx](https://hashscan.io/testnet/transaction/0x1b1f74c6d6a67c1843706ff143385572af366e73ad7da4eb0e55cb74e80d6eea)). For the video: the same pricing rule gives the winning judge 1.995 ℏ and the slashed one (juror-6) below 1 ℏ (≈0.86 ℏ at 16:00, read live).
 - **Hero clip: case #11.** The consensus said YES, the outcome was NO, and juror-6 was slashed.
 
 ## Your steps at checkpoint 2 (in order)
@@ -36,4 +37,5 @@ Updated: 2026-12-06 ~15:55 IST (iteration 91)
 ## Risks
 - If OpenSky has no live state for KLM844 or AFR157 at 19:47 IST (an ocean gap or the transponder off), the runner refuses to invent an outcome and the case stays "awaiting outcome". Case #11 still covers the slash.
 - Free-tier LLMs: Gemini 503s. Fallbacks are recorded. If all providers fail, the juror declines to rule (never faked).
-- Operator ≈ 55 ℏ on Hedera and ≈ 0.04 Sepolia ETH.
+- Operator ≈ 43 ℏ on Hedera (NYJ5 issuance cost ≈ 13 ℏ) and ≈ 0.04 Sepolia ETH. That's enough for the runner to settle #15/#16.
+- Local only: the Excalidraw MCP server also listens on 127.0.0.1:3000. If the local frontend shows odd API errors, stop that server or point `VITE_API_URL` at `http://[::1]:3000`. The live link isn't affected.

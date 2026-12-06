@@ -286,7 +286,7 @@
       "status": "active",
       "retiredReason": null,
       "retiredAt": null,
-      "shareToken": null,
+      "shareToken": "0x4885983f71e45358885D975AdD5CcAdd16D59133",
       "erc8004AgentId": "11992",
       "strategy": {
         "evidenceBudgetTinybar": "3714438",
@@ -397,7 +397,9 @@
         },
         "erc8004": "0x1b88c675b12ebefe6be5ed03c8d4eb02872c9e7f6128021bee5bf31eb74676b6",
         "ensRecords": "0x971de0308ed8d3dbaad9179da14dab456e2943761b51576dc3903343bc137761",
-        "ensStatus:active": "0xfb07bf72364a27f4b95c09744f8bc94a01a75bbd3fe7de69932482bdf56c9fcc"
+        "ensStatus:active": "0xfb07bf72364a27f4b95c09744f8bc94a01a75bbd3fe7de69932482bdf56c9fcc",
+        "atsDeployEquity": "0x3348f37ddf472cb2aacb9ce9d41de59720c7ef38e42279b9f671036b07fbafd2",
+        "atsRegisterShareToken": "0x021efff7f0bf64e379db6d938fa57a92a26b599c5e03f3817d2f700187bcf616"
       },
       "ensTokenId": "3656244989119058442778191201566229216634081572489627336647352806249991241728",
       "ensExpiry": "1828082232",

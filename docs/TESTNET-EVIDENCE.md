@@ -730,6 +730,14 @@ juror-6 was promoted from probation after case #14 (3 graded cases; HCS fleet ev
 - `priceOf(juror-6)` = 71,210,000 tinybar (0.7121 ℏ) = BASE_PRICE × (1 + returnBps), with returnBps −2879.
 - First buy: builder test payer `0x9cb3…58b8` bought 0.5 ℏ of shares + a 2% fee and got 0.70 NYJ6. Tx [`0x30fbee4e…5718`](https://hashscan.io/testnet/transaction/0x30fbee4e73f74beb13b2c4d4f81367ed58db83790a3f1f7dce452a13744b5718), status 1.
 
+## juror-5 becomes investable: ATS share token NYJ5 + first buy (Dec 6, ~15:55 IST)
+juror-5 (pragmatist line, primary Groq) was promoted from probation by the runner after case #17: 3 graded cases, 3 correct, cumulative return +99.50% (ENS status tx [`0xfb07bf72…9fcc`](https://sepolia.etherscan.io/tx/0xfb07bf72364a27f4b95c09744f8bc94a01a75bbd3fe7de69932482bdf56c9fcc), HCS fleet event [0.0.11759456 #46](https://hashscan.io/testnet/transaction/1796552488.016839145)). Its share token was issued with the existing `packages/contracts/script/ats/issueJurorShareToken.ts`, reusing juror-5's real keys (`JUROR_PK`/`HOT_PK` from `JUROR_5_PK`/`JUROR_5_HOT_PK`, never printed).
+- ATS equity `NYJ5` "Nyaya Juror 5 Share" [`0x4885983f71e45358885D975AdD5CcAdd16D59133`](https://hashscan.io/testnet/contract/0x4885983f71e45358885D975AdD5CcAdd16D59133) (0.0.11760778), deployEquity tx [`0x3348f37d…afd2`](https://hashscan.io/testnet/transaction/0x3348f37ddf472cb2aacb9ce9d41de59720c7ef38e42279b9f671036b07fbafd2).
+- `JurorShareMarket.registerShareToken` tx [`0x021efff7…f616`](https://hashscan.io/testnet/transaction/0x021efff7f0bf64e379db6d938fa57a92a26b599c5e03f3817d2f700187bcf616). `isInControlList` reads `true` for juror-5's key `0xc48f…2F59` and its hot wallet `0xB5B6…8f5e`.
+- `priceOf(juror-5)` = 199,500,000 tinybar (1.995 ℏ) = BASE_PRICE × (1 + returnBps), with returnBps +9950.
+- First buy: builder test payer `0x9cb3…58b8` (after a 1 ℏ top-up from the operator, [tx](https://hashscan.io/testnet/transaction/0x2cc99932f03020165339911068befb597cdf568f2fb8a817485f987fde21f50a)) bought 0.5 ℏ of shares + the 2% fee and got 0.25 NYJ5. Tx [`0x1b1f74c6…6eea`](https://hashscan.io/testnet/transaction/0x1b1f74c6d6a67c1843706ff143385572af366e73ad7da4eb0e55cb74e80d6eea), status 1.
+- The 15M-gas deployEquity cost the operator ≈ 13 ℏ (Hedera charges at least 80% of the gas limit), leaving ≈ 43 ℏ.
+
 ## Stalled ETHOnline cases cancelled on-chain (Dec 6, ~15:48 IST)
 Cases #2, #5, #7 and #9 never got an outcome during ETHOnline. `NyayaResolver.cancel()` is permissionless once `resolutionTime + GRACE_PERIOD` has passed. It refunds the committed stakes to the juror treasuries. Sent from the operator account:
 - #2 [`0x47d505cc…eeef`](https://hashscan.io/testnet/transaction/0x47d505ccb587d3f2d196683895f35751adb906a458d360b82e044e146952eeef)
