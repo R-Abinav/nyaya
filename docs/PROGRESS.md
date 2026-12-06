@@ -2,6 +2,9 @@ STATUS: IN PROGRESS
 Updated: 2026-12-06 14:25 IST
 
 ## Next up
+**KEYS LANDED (14:05 IST, set by an interactive session, not the autopilot).** `backend/.env` now has OPERATOR_PRIVATE_KEY (verified = on-chain operator), SEPOLIA_RPC_URL, OpenRouter/Groq/Gemini, NEWSDATA, FIRECRAWL, and DATABASE_URL → Render Postgres (migrated). ALREADY DONE, do not repeat: `bootstrap.js` (Court 0.0.11759453, ledger topic 0.0.11759454, verdict topic 0.0.11759456) and `fleet.js ens-recover` (nyaya.eth + juror-a/b/c re-registered to 2027-12-06). Evidence: docs/TESTNET-EVIDENCE.md last section.
+Still empty: JUROR_*_PK / *_HOT_PK (asked Abinav whether he has the ETHOnline juror keys; if none by 14:45 IST, run `fleet.js plan` then retire + spawn), AGENT_/OPERATOR_PINATA_JWT, GITHUB_TOKEN.
+Next: restart backend → wait for juror keys decision → first real Court case via hire-nyaya.js (runbook §0a) → record evidence. Bloxchain cut can be reconsidered now that Sepolia keys exist (deadline was 15:00).
 (iteration 88, 14:25 IST Dec 6 — keys STILL EMPTY; human back ~17:30)
 1. E2E pass #3 (fresh e2e-tester, pre-freeze) → docs/e2e/2026-12-06-1430/ → fix journey blockers.
 2. Before 17:00 freeze: STATUS.md final, DEMO-RUNBOOK (case IDs stay [fill after keys] unless keys land), README evidence check.
