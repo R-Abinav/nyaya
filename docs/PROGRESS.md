@@ -2,6 +2,12 @@ STATUS: IN PROGRESS
 Updated: 2026-12-06 14:40 IST
 
 ## Next up
+**ABINAV'S DECISIONS (14:45 IST, written by his interactive session; read before continuing):**
+- **NEW, TOP PRIORITY: demo slate in `docs/DEMO-MARKETS.md`** (Abinav's brief + engineering notes). Open Hero A (a rocket launch or flight settling 12:00–15:30 UTC) through the Court NOW, then Hero B / jurors-disagree per the notes, then the case-page UI polish if P0 is green. Fill the case IDs + IST settlement times into DEMO-RUNBOOK.md.
+- **Bloxchain (P1-2) is back on.** Sepolia keys exist now (operator has Sepolia ETH; nyaya.eth renewed). Run `packages/contracts` blox:deploy → blox:policy → blox:allowed → blox:rejected, record the real receipts in TESTNET-EVIDENCE.md, and switch README/runbook/jurors panel from "cut" back to real evidence, so the partner picks are Hedera + ENS + Bloxchain. **Timebox: if allowed + rejected are not both confirmed on Sepolia by 16:00 IST, cut it again with the real error in README limitations.** It must not push the 17:00 freeze.
+- Old ETHOnline juror keys don't exist. The retire + spawn of juror-4/5/6 (38b494c) is confirmed as the right call.
+- Pinata: real JWTs landed ~14:55 IST. AGENT_PINATA_JWT and OPERATOR_PINATA_JWT are set in backend/.env and both pass /data/testAuthentication (200); pin scope not yet exercised. The backend needs a restart to load them. Do it after cases 11/12 settle (already planned), then confirm the next case pins its trail + outcome to IPFS (store: 'ipfs').
+
 (iteration 88, ~14:40 IST Dec 6 — KEYS LANDED ~14:05)
 1. Watch cases 11 + 12 through reveal → outcome → settle → ENS relay (runner, automatic). Record settle txs in TESTNET-EVIDENCE.
 2. Commit fleet activateHot fix (fresh reviewer running) and frontend E2E #3 fixes (builder running → reviewer → smoke → commit).
