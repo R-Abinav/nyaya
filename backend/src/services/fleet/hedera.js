@@ -200,12 +200,65 @@ async function fundTreasury(wallet, jurorAddress, hbar) {
   return sendAndWait(`fund(${jurorAddress})`, () => treasury.fund(jurorAddress, { value, gasLimit: 200_000n }));
 }
 
+/**
+ * A plain EVM transfer to a fresh address creates a HOLLOW Hedera account: it has an alias but no key on the
+ * network, so it cannot sign Hedera-native transactions such as the x402 exact-scheme transfer the facilitator
+ * submits (every evidence call fails with a 402). HIP-583: the account is completed the first time it pays for
+ * a transaction signed with its ECDSA key. This sends 1 tinybar from the account to the operator to do that.
+ * Idempotent: returns { skipped: true } when the mirror node already shows a key. Never logs the key.
+ */
+async function completeHollowAccount(privateKeyHex, operatorEvmAddress, label, expectedAddress = null) {
+  const { Client, PrivateKey, AccountId, TransferTransaction, Hbar } = require('@hashgraph/sdk');
+  let key;
+  try {
+    key = PrivateKey.fromStringECDSA(String(privateKeyHex).trim().replace(/^0x/, ''));
+  } catch {
+    throw new Error(`${label}: key is not a valid ECDSA key`);
+  }
+  const evm = `0x${key.publicKey.toEvmAddress()}`;
+  if (expectedAddress && evm.toLowerCase() !== String(expectedAddress).toLowerCase()) {
+    throw new Error(`${label}: key derives ${evm}, expected ${expectedAddress}`);
+  }
+  // Mirror lookup with a timeout; 404 / 429 / 5xx / network errors are retried (the mirror lags consensus).
+  async function lookup(address, what) {
+    let lastProblem = 'not found';
+    for (let i = 0; i < 15; i++) {
+      try {
+        const res = await fetch(`${env.HEDERA_MIRROR_NODE}/api/v1/accounts/${address}`, { signal: AbortSignal.timeout(10_000) });
+        if (res.ok) return res.json();
+        if (res.status !== 404 && res.status !== 429 && res.status < 500) throw new Error(`${label}: mirror node HTTP ${res.status} for ${what}`);
+        lastProblem = res.status === 404 ? 'not found' : `HTTP ${res.status}`;
+      } catch (error) {
+        if (error.message.startsWith(label)) throw error;
+        lastProblem = error.name === 'TimeoutError' ? 'timeout' : error.message;
+      }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    throw new Error(`${label}: ${what} ${address} unavailable on the mirror node (${lastProblem})${lastProblem === 'not found' ? '; fund it first' : ''}`);
+  }
+  const account = await lookup(evm, 'account');
+  if (account.key) return { skipped: true, accountId: account.account, txId: null };
+  const operator = await lookup(operatorEvmAddress, 'operator');
+  const client = Client.forTestnet().setOperator(AccountId.fromString(account.account), key);
+  try {
+    const response = await new TransferTransaction()
+      .addHbarTransfer(account.account, Hbar.fromTinybars(-1))
+      .addHbarTransfer(operator.account, Hbar.fromTinybars(1))
+      .execute(client);
+    await response.getReceipt(client); // throws ReceiptStatusError on anything but SUCCESS
+    return { skipped: false, accountId: account.account, txId: response.transactionId.toString() };
+  } finally {
+    client.close();
+  }
+}
+
 async function balanceTinybar(address) {
   const wei = await getProvider().getBalance(address);
   return wei / WEIBAR_PER_TINYBAR;
 }
 
 module.exports = {
+  completeHollowAccount,
   HASHSCAN,
   txUrl,
   hbarToTinybar,

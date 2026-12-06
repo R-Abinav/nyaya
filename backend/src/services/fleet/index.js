@@ -539,6 +539,16 @@ async function spawnInner({ parentId = null, mutation = {}, caseId = null, reaso
   await fundAccount('fundMain', entry.address, s.fundMainHbar);
   await fundAccount('fundHot', entry.hotWallet, s.fundHotHbar);
 
+  // The transfer above leaves the hot wallet HOLLOW (no key on the network); x402 payments need a full account.
+  entry = findJuror(id);
+  if (!stepDone(entry, 'activateHot')) {
+    const hotKey = process.env[entry.hotWalletPrivateKeyEnv];
+    if (!hotKey) throw new Error(`activateHot: ${entry.hotWalletPrivateKeyEnv} is not set in backend/.env`);
+    const r = await hedera.completeHollowAccount(hotKey, hWallet.address, `activateHot(${id})`, entry.hotWallet);
+    markStep(id, 'activateHot', { note: r.skipped ? 'account already has its key on the network' : `completed ${r.accountId} (HIP-583) with tx ${r.txId}` });
+    if (r.txId) log(`  Hedera: completed hot wallet ${r.accountId} (tx ${r.txId})`);
+  }
+
   entry = findJuror(id);
   if (!stepDone(entry, 'registerJuror')) {
     log(`Hedera: JurorTreasury.registerJuror(${entry.address}, ${entry.hotWallet})`);

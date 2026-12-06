@@ -62,6 +62,19 @@ async function main() {
   if (quoteOnly) return;
   if (BigInt(quote.feeTinybar) > MAX_FEE_TINYBAR) throw new Error(`fee ${hbar(quote.feeTinybar)} is above MAX_FEE_TINYBAR; not paying.`);
 
+  // Preflight: a HOLLOW account (created by sending HBAR to a bare EVM address, e.g. from MetaMask) has no key on
+  // the network and cannot sign the x402 transfer; the payment would come back 402. Say so before paying.
+  const acctRes = await fetch(`https://testnet.mirrornode.hedera.com/api/v1/accounts/${encodeURIComponent(HEDERA_ACCOUNT_ID)}`).catch(() => null);
+  if (acctRes && acctRes.ok) {
+    const acct = await acctRes.json();
+    if (!acct.key) {
+      throw new Error(
+        `${HEDERA_ACCOUNT_ID} is a hollow account (no key on the network yet), so it cannot sign the x402 payment. ` +
+        'Complete it first by sending any small transaction FROM it with its own key (e.g. 1 tinybar to any account via @hashgraph/sdk), then retry.',
+      );
+    }
+  }
+
   // 2. Resolve, paid over x402 on Hedera testnet (the paying fetch answers the 402 challenge and retries).
   const payingFetch = createHederaPayingFetch(HEDERA_ACCOUNT_ID, HEDERA_PRIVATE_KEY);
   const resolveRes = await payingFetch(`${NYAYA_URL}/court/resolve`, {
