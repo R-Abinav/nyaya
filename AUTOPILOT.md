@@ -134,3 +134,10 @@ After the freeze: docs, README and evidence only. No risky code changes. Fix onl
 
 ## 8. Priorities when time is short
 Follow the plan's priority order and cut rules. A smaller project that's fully real and shows a clear before/after beats a bigger one with anything faked. If you must cut, cut P2, then Bloxchain (P1-2), then fleet spawning (keep retirement and ENS records). **Never cut:** the Court + x402 + HCS ledger, all-real evidence payments, the automatic runner, the README before/after, and the E2E pass.
+
+## PRIORITY UPDATE (Dec 6, 3 pm IST): juror diversity (small, before the freeze)
+**Order:** open Hero A from `docs/DEMO-MARKETS.md` first. Then make this change, restart the backend (which also loads the Pinata JWTs), then open Hero B / the jurors-disagree case, so that case runs on the diversified jurors. If demo prep is behind, skip this change: opening the demo cases on time matters more.
+1. Add an optional `llmPrimary` field to each juror's strategy in fleet.json (and its ENS strategy record): skeptic line = gemini, pragmatist line = groq, maverick line = openrouter. llmService.complete() takes a preferred provider and tries it first, then falls back to the others. Record the provider and model that actually answered (already done) and show it on each juror's verdict card.
+2. Prompts by persona: Skeptic must search for evidence against the leading answer (terms like delayed, postponed, denied, scrubbed) and needs one primary-data tool plus one news source. Pragmatist uses the primary-data tool first and stops once it answers. Maverick uses news and early signals and may decide from the first strong signal.
+3. Never tune prompts or parameters so that a specific juror wins a demo case. Each juror's return stays return on capital (equal starting treasury and maximum stake).
+4. Run one real case after the change and check the jurors' verdicts and providers differ in the trail. If the change breaks anything, revert it and note the revert in PROGRESS.md.
