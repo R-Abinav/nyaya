@@ -552,7 +552,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                           {j.committed && <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>}
                           {row && <Pct bps={row.returnBps} className="text-num" />}
                         </div>
-                        {j.declined && <p className="mt-1 text-micro text-pending">{j.declined.reason}</p>}
+                        {j.declined && <DeclinedReason reason={j.declined.reason} />}
                         <EvidenceCalls juror={j} era={c.era} settlementRow={row} />
                         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-ink-3">
                           {j.llm && <span><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
@@ -694,6 +694,29 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
           </p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A declined juror's reason: one readable line, with the provider errors verbatim one click away. */
+function DeclinedReason({ reason }: { reason: string }) {
+  const [open, setOpen] = useState(false);
+  const rateLimited = /429|rate.?limit|quota/i.test(reason);
+  const summary = rateLimited
+    ? 'Every free AI provider was rate-limited (HTTP 429), so it declined rather than guess.'
+    : reason.length > 160 ? `${reason.slice(0, 160)}…` : reason;
+  const hasMore = summary !== reason;
+  return (
+    <div className="mt-1 text-micro text-pending">
+      <p>
+        {summary}{' '}
+        {hasMore && (
+          <button type="button" onClick={() => setOpen(o => !o)} className="text-ink-3 underline decoration-dotted underline-offset-2 hover:text-ink">
+            {open ? 'hide details' : 'details'}
+          </button>
+        )}
+      </p>
+      {open && <p className="mt-1 break-words font-mono text-[11px] leading-4 text-ink-3">{reason}</p>}
     </div>
   );
 }
