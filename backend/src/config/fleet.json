@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "about": "Public identities of every Nyaya juror, past and present. This file is the single source of juror identity: backend/src/config/jurors.js reads it, and backend/src/services/fleet/ (retire/spawn) writes it. It holds no secrets; private keys live only in backend/.env under the names in privateKeyEnv / hotWalletPrivateKeyEnv. Track records (cases graded, return) are never stored here, they are read live from NyayaResolver on Hedera. status: active | probation | retired (plus a transient 'spawning' while a spawn is still provisioning).",
+  "jurors": [
+    {
+      "id": "skeptic",
+      "name": "The Skeptic",
+      "ensName": "juror-a.nyaya.eth",
+      "address": "0xAD93109d571E527aA51Cc56A8E0682862866A69c",
+      "hotWallet": "0x7a900064d35fed347BAc5418Bc5F6C5768622D8c",
+      "privateKeyEnv": "JUROR_SKEPTIC_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_SKEPTIC_HOT_PK",
+      "generation": 0,
+      "parent": null,
+      "status": "active",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": "0x5cCdEAdc7859cB6AB9d5a8bB763ce9Ac3dB1D86c",
+      "erc8004AgentId": null,
+      "strategy": {
+        "evidenceBudgetTinybar": "4000000",
+        "confidenceCeilingBps": 9500,
+        "preferredTools": ["get_launch_status", "get_flight_status", "get_repo_stars", "search_news"],
+        "persona": "skeptic"
+      },
+      "txs": {}
+    },
+    {
+      "id": "pragmatist",
+      "name": "The Pragmatist",
+      "ensName": "juror-b.nyaya.eth",
+      "address": "0x248A7Beb7206f76c078909541fD256529176a6EA",
+      "hotWallet": "0x27705Fc2c5A65AAF512855B26DB0D0dFc36B5e60",
+      "privateKeyEnv": "JUROR_PRAGMATIST_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_PRAGMATIST_HOT_PK",
+      "generation": 0,
+      "parent": null,
+      "status": "active",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": "0xeDF4778167c44828C21E8806591D6307758795c2",
+      "erc8004AgentId": null,
+      "strategy": {
+        "evidenceBudgetTinybar": "3000000",
+        "confidenceCeilingBps": 9000,
+        "preferredTools": ["get_launch_status", "get_flight_status", "get_repo_stars"],
+        "persona": "pragmatist"
+      },
+      "txs": {}
+    },
+    {
+      "id": "maverick",
+      "name": "The Maverick",
+      "ensName": "juror-c.nyaya.eth",
+      "address": "0xc4a8dCe2199BA1cF6eE4f498589D7a509486Ea2E",
+      "hotWallet": "0x04778518524018a738D218Aa82305FED12222906",
+      "privateKeyEnv": "JUROR_MAVERICK_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_MAVERICK_HOT_PK",
+      "generation": 0,
+      "parent": null,
+      "status": "active",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": "0xF0fa0bd5CB4a5467af1C9e05ce7a09f1653c0CB3",
+      "erc8004AgentId": null,
+      "strategy": {
+        "evidenceBudgetTinybar": "2000000",
+        "confidenceCeilingBps": 9900,
+        "preferredTools": ["search_news", "get_repo_activity", "get_launch_pad_history"],
+        "persona": "maverick"
+      },
+      "txs": {}
+    }
+  ]
+}
