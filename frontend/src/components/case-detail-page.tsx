@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useCourtCase, useJurorList, useNow, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
+import { useChainConfigQ, useCourtCase, useJurorList, useNow, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
 import { bpsToPct, countdown, evidenceUrl, explorerUrl } from '../lib/format';
 import { CaseStatusPill, RulingWord } from './case-status';
 import {
@@ -225,6 +225,7 @@ export function CaseDetailPage() {
 function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
   const [raw, setRaw] = useState(false);
   const jurorsQ = useJurorList();
+  const resolverAddr = useChainConfigQ().data?.contracts.NyayaResolver ?? null;
   const cancelled = c.status === 'cancelled';
   const commitMs = new Date(c.schedule.commitDeadline).getTime() - now;
   const resolveMs = new Date(c.schedule.resolutionTime).getTime() - now;
@@ -247,6 +248,13 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
   const investigators = c.jurors.filter(j => j.evidenceCalls.length > 0 || j.declined);
   const totalSpend = c.jurors.reduce((a, j) => a + j.evidenceCalls.reduce((s, e) => s + BigInt(e.costTinybar || '0'), 0n), 0n);
   const questionMissing = !c.question;
+  // The resolver says an outcome exists (status outcome/settled) but the API returned no OutcomeSubmitted data.
+  // Show that plainly, never as "pending", so the status badge and the outcome panel cannot contradict.
+  const outcomeMissing = !c.outcome && (c.status === 'outcome' || c.status === 'settled');
+  const backendErrors = Object.entries(c as unknown as Record<string, unknown>)
+    .filter(([k, v]) => /error$/i.test(k) && typeof v === 'string' && v)
+    .map(([k, v]) => `${k}: ${v as string}`);
+  const outcomeMissingText = `NyayaResolver marks this case ${c.status}, but the API returned no OutcomeSubmitted event for it, so the reported outcome and its submit tx are not available here.${backendErrors.length ? ` Backend: ${backendErrors.join('; ')}` : ''}`;
   const registry = jurorsQ.data?.jurors ?? [];
   const jurorPageId = (addr: string) => registry.find(r => r.address.toLowerCase() === addr.toLowerCase())?.id;
 
@@ -266,7 +274,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
           <span className="font-mono text-ink-2">case #{c.caseId}</span>
           {c.caseType && <span className="font-mono">{c.caseType}</span>}
           <span>opened by <AccountLink id={c.opener} /></span>
-          <span>bounty <Hbar tinybar={c.bountyTinybar} className="text-ink-2" /> from {c.bountySource === 'court' ? 'the Court' : 'an external opener'}</span>
+          <span>bounty <Hbar tinybar={c.bountyTinybar} className="text-ink-2" /> from {c.bountySource === 'court' ? 'the Court' : "the opener's wallet (opened directly on the Resolver, not a Court case)"}</span>
           <span>open tx <TxLink hash={c.openTx} /></span>
           {c.hcs.verdictTopic ? <span>verdict log <TopicLink topicId={c.hcs.verdictTopic} /></span> : <span>verdict log: HCS topic not configured on this server</span>}
           <button type="button" onClick={() => setRaw(r => !r)} className="ml-auto underline decoration-dotted underline-offset-2 hover:text-ink">{raw ? 'Hide raw JSON' : 'Raw JSON'}</button>
@@ -385,7 +393,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
             </Step>
 
             <Step
-              state={c.outcome ? 'done' : cancelled ? 'cancelled' : reached >= 3 ? 'active' : 'future'}
+              state={c.outcome || outcomeMissing ? 'done' : cancelled ? 'cancelled' : reached >= 3 ? 'active' : 'future'}
               title="Outcome, operator-reported"
               right={<span>resolves <Utc value={c.schedule.resolutionTime} /></span>}
             >
@@ -396,6 +404,8 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   <TxLink hash={c.outcome.submitTx} label="submitOutcome tx" />
                   {c.outcome.evidenceCid && <Evidence cid={c.outcome.evidenceCid} />}
                 </div>
+              ) : outcomeMissing ? (
+                <p className="text-micro text-pending">Outcome not available. {outcomeMissingText}</p>
               ) : (
                 <p className="text-micro text-ink-3">
                   {cancelled ? 'No outcome was reported.' : resolveMs > 0 ? `Resolution time in ${countdown(resolveMs)}. The operator then runs the public resolution script and submits its answer.` : 'Waiting for the operator to submit the public resolution script\'s answer.'}
@@ -434,7 +444,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
             )}
           </div>
 
-          <div className={`rounded-md border p-6 ${c.outcome ? 'border-line bg-surface' : cancelled ? 'border-neutral/40 bg-surface' : 'border-pending/40 bg-surface'}`}>
+          <div className={`rounded-md border p-6 ${c.outcome ? 'border-line bg-surface' : cancelled ? 'border-neutral/40 bg-surface' : outcomeMissing ? 'border-slashed/40 bg-surface' : 'border-pending/40 bg-surface'}`}>
             <Label>Outcome</Label>
             {c.outcome ? (
               <>
@@ -443,6 +453,12 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
               </>
             ) : cancelled ? (
               <p className="mt-2 text-body text-neutral">None. Case cancelled.</p>
+            ) : outcomeMissing ? (
+              <>
+                <p className="mt-2"><StatusPill tone="slashed" glyph="✕">Not available</StatusPill></p>
+                <p className="mt-2 text-micro text-ink-3">{outcomeMissingText}</p>
+                {resolverAddr && <p className="mt-2 text-micro"><ExtLink href={explorerUrl('contract', resolverAddr)}>NyayaResolver events on HashScan</ExtLink></p>}
+              </>
             ) : (
               <>
                 <p className="mt-2"><StatusPill tone="pending">Pending</StatusPill></p>

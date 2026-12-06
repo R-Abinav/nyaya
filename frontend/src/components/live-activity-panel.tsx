@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { isCourtCost, useActivityFeed, useJurorList, useNow, type LedgerResponse, type Polled } from '../lib/court';
+import { isCourtCost, useActivityFeed, useJurorList, useNow, usePolled, type LedgerResponse, type Polled } from '../lib/court';
+import type { Case } from '../types';
 import { toMillis } from '../lib/format';
 import { Ago, AccountLink, ErrorState, Hbar, LiveDot, Panel, Skeleton, SlowNotice, TopicLink, TxLink, describeError } from './kit';
 
@@ -15,11 +16,42 @@ type Row =
   | { kind: 'chain'; key: string; at: number; caseId: string | null; actor: string | null; verb: string; txHash: string }
   | { kind: 'ledger'; key: string; at: number; caseId: string | null; entry: LedgerResponse['entries'][number]; topicId: string };
 
+/** Where an unsettled on-chain case stands, from its own schedule (GET /cases reads the resolver struct). */
+function docketState(c: Case, now: number): { label: string; tone: string } {
+  if (now < new Date(c.startsAt).getTime()) return { label: 'commit window open', tone: 'text-ink-2' };
+  if (now < new Date(c.resolvesAt).getTime()) return { label: 'reveal window, awaiting resolution time', tone: 'text-ink-2' };
+  return { label: 'stalled: past resolution time, awaiting outcome and settlement', tone: 'text-pending' };
+}
+
+/** Cases still open on NyayaResolver, so the panel never claims an empty docket while cases are unsettled. */
+function OpenDocket({ cases, now }: { cases: Case[]; now: number }) {
+  return (
+    <div className="border-b border-line px-6 py-4">
+      <p className="text-label uppercase text-ink-3">On the docket: {cases.length} unsettled case{cases.length === 1 ? '' : 's'} on NyayaResolver</p>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {cases.map(c => {
+          const st = docketState(c, now);
+          return (
+            <li key={c.id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-4 text-micro">
+              <Link to={`/cases/${c.id}`} className="font-mono text-ink hover:text-accent">#{c.id}</Link>
+              <span className="truncate text-ink-2" title={c.title}>{c.title}</span>
+              <span className={`font-mono ${st.tone}`}>{st.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 /** Live feed: NyayaResolver events (GET /activity, Hedera testnet) merged with Court ledger entries (HCS). */
-export function LiveActivityPanel({ ledger, limit = 10 }: { ledger?: Polled<LedgerResponse>; limit?: number }) {
+export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { ledger?: Polled<LedgerResponse>; limit?: number; cases?: Polled<Case[]> }) {
   const feed = useActivityFeed(limit);
   const jurors = useJurorList();
+  const ownCases = usePolled<Case[]>(casesProp ? null : '/cases', 30_000);
+  const cases = casesProp ?? ownCases;
   const now = useNow(5000);
+  const unsettled = (cases.data ?? []).filter(c => c.status !== 'resolved');
 
   const nameOf = (addr: string | null) => {
     if (!addr) return null;
@@ -45,6 +77,7 @@ export function LiveActivityPanel({ ledger, limit = 10 }: { ledger?: Polled<Ledg
       title="Live activity"
       aside={feed.error && !feed.data ? <LiveDot state="offline">Feed offline</LiveDot> : stale ? <LiveDot state="stale" /> : feed.data ? <LiveDot state="live">Polling Hedera testnet</LiveDot> : null}
     >
+      {unsettled.length > 0 && <OpenDocket cases={unsettled} now={now} />}
       {feed.loading && !feed.data ? (
         <ul className="divide-y divide-line">
           {Array.from({ length: 5 }, (_, i) => (
@@ -61,10 +94,18 @@ export function LiveActivityPanel({ ledger, limit = 10 }: { ledger?: Polled<Ledg
         </div>
       ) : shown.length === 0 ? (
         <div className="px-6 py-8">
-          <p className="font-serif text-h3 text-ink">Nothing on the docket in the recent window</p>
+          <p className="font-serif text-h3 text-ink">
+            {cases.data && unsettled.length === 0 ? 'Nothing on the docket' : 'No recent resolver events'}
+          </p>
           <p className="mt-1 max-w-xl text-body text-ink-2">
-            The feed reads NyayaResolver events from the last 200,000 Hedera blocks. A new case, commit or reveal shows up here within seconds.{' '}
-            <Link to="/hire" className="link-ext">Hire the Court</Link> to start one.
+            {unsettled.length > 0
+              ? 'The unsettled cases above have had no new commit, reveal or settlement in the recent event window. '
+              : cases.error && !cases.data
+                ? `The case list could not be read (${describeError(cases.error, 'cases').detail}), so open cases cannot be ruled out. `
+                : cases.data
+                  ? 'Every case on NyayaResolver is settled. '
+                  : 'Checking the case list on NyayaResolver… '}
+            A new case, commit or reveal shows up here within seconds. <Link to="/hire" className="link-ext">Hire the Court</Link> to start one.
           </p>
         </div>
       ) : (

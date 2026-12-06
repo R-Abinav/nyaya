@@ -337,18 +337,24 @@ function AgentPanel({ quote, question }: { quote: QuoteResponse | undefined; que
   const court = health.data?.court;
   const payTo = court && 'accountId' in court ? court.accountId : null;
   const q = (question.trim() || '$QUESTION').replace(/'/g, "'\\''").replace(/"/g, '\\"');
-  const quoteId = quote?.quoteId ?? '$QUOTE_ID';
-
-  const curl = `# 1. Quote (free)
-curl -s -X POST ${base}/court/quote \\
+  // Step 1 stores the quote id in a shell variable; step 2 sends it inside double quotes so $QUOTE_ID expands.
+  // With a live quote on screen, step 1 is just that id (the request has already been made).
+  const step1 = quote
+    ? `# 1. Quote (free): already fetched above
+QUOTE_ID='${quote.quoteId}'`
+    : `# 1. Quote (free); needs jq to pull out the quote id
+QUOTE_ID=$(curl -s -X POST ${base}/court/quote \\
   -H 'Content-Type: application/json' \\
-  -d '{"question": "${q}"}'
+  -d '{"question": "${q}"}' | jq -r .quoteId)
+echo "$QUOTE_ID"`;
+
+  const curl = `${step1}
 
 # 2. Resolve. Without payment this answers 402 with the
 #    x402 requirements (Hedera testnet, payTo = the Court).
 curl -i -X POST ${base}/court/resolve \\
   -H 'Content-Type: application/json' \\
-  -d '{"quoteId": "${quoteId}"}'`;
+  -d "{\\"quoteId\\": \\"$QUOTE_ID\\"}"`;
 
   const js = `// npm i @x402/fetch @x402/hedera   (Node 18+)
 import { wrapFetchWithPaymentFromConfig } from '@x402/fetch';

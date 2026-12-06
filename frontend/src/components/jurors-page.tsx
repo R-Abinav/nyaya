@@ -5,6 +5,8 @@ import { TickingPrice } from './ticking-price';
 import { BuySharesPanel } from './buy-shares-panel';
 import { LiveActivityPanel } from './live-activity-panel';
 import { ErrorState, Spinner } from './ui';
+import { useFleet, useFleetAudit } from '../lib/court';
+import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
 
 function returnPct(bps: string): number {
   return Number(bps) / 100;
@@ -17,6 +19,8 @@ function formatHbar(v: number): string {
 export function JurorsPage() {
   const { jurors, loading, error, reload } = useJurorsMarket();
   const { config: chainConfig } = useChainConfig();
+  const fleet = useFleet();
+  const audit = useFleetAudit();
   const prefersReducedMotion = useReducedMotion();
 
   const reveal = prefersReducedMotion
@@ -43,6 +47,12 @@ export function JurorsPage() {
         <p className="mt-4 text-lg text-muted-fg font-light leading-relaxed">
           Each juror's price tracks its real, cumulative return on capital across every case it has judged — not supply, not hype.
         </p>
+        <EnsExpiredNote audit={audit.data} className="mt-6" />
+        {audit.data && audit.data.operableJurors < (fleet.data?.rules.minActive ?? 0) && (
+          <p className="mt-3 text-micro text-pending">
+            {audit.data.operableJurors} of {audit.data.jurors.length} jurors have keys on this server; the fleet rule keeps at least {fleet.data?.rules.minActive}.
+          </p>
+        )}
       </motion.div>
 
       <div className="grid gap-6 md:grid-cols-3">
@@ -50,6 +60,9 @@ export function JurorsPage() {
           const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : 0;
           const returnBps = Number(juror.cumulativeReturnBps);
           const isUp = returnBps >= 0;
+          const fj = fleet.data?.jurors.find(f => f.id === juror.id);
+          const aj = audit.data?.jurors.find(a => a.id === juror.id);
+          const tr = fj?.trackRecord;
           return (
             <motion.div
               key={juror.id}
@@ -65,8 +78,16 @@ export function JurorsPage() {
                     {isUp ? '+' : ''}{returnPct(juror.cumulativeReturnBps).toFixed(2)}%
                   </span>
                 </div>
-                <p className="mt-3 text-sm text-muted-fg leading-relaxed line-clamp-3">{juror.persona}</p>
               </Link>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-micro">
+                {fj ? <FleetStatusBadge status={fj.status} /> : fleet.error && !fleet.data ? <span className="font-mono text-slashed">status unavailable</span> : null}
+                <EnsName name={fj?.ensName ?? juror.ensName} audit={audit.data} />
+              </div>
+              <p className="mt-3 text-sm text-muted-fg leading-relaxed line-clamp-3">{personaWithoutName(juror.persona, juror.name)}</p>
+
+              <div className="mt-5 border-t border-line pt-4">
+                <JurorFleetFacts fleet={fleet} fleetJuror={fj} audit={audit} auditJuror={aj} />
+              </div>
 
               <div className="mt-6 flex items-end justify-between border-t border-line pt-4">
                 <div>
@@ -74,8 +95,14 @@ export function JurorsPage() {
                   <TickingPrice value={priceHbar} format={formatHbar} className="font-serif text-2xl text-ink" />
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1">Cases judged</p>
-                  <p className="tabular-nums text-lg text-ink">{juror.casesJudged}</p>
+                  <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1">{tr ? 'Graded on-chain' : 'Cases judged'}</p>
+                  {tr ? (
+                    <p className="tabular-nums text-lg text-ink" title={`graded cases ${tr.gradedCaseIds.join(', ')}`}>
+                      {tr.casesCorrect}<span className="text-ink-3">/{tr.casesGraded} correct</span>
+                    </p>
+                  ) : (
+                    <p className="tabular-nums text-lg text-ink">{juror.casesJudged}</p>
+                  )}
                 </div>
               </div>
 

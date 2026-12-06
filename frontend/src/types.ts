@@ -152,3 +152,117 @@ export interface EvidenceTrail {
   sealed?: boolean;
   sealedUntil?: number;
 }
+
+// ─── Fleet (GET /fleet, GET /fleet/audit) ────────────────────────────────────
+
+export type FleetStatus = 'active' | 'probation' | 'retired';
+
+/** Juror track record read from NyayaResolver/JurorTreasury by the backend. Tinybar values are strings. */
+export interface FleetTrackRecord {
+  address: string;
+  registered: boolean;
+  hotWalletOnChain: string | null;
+  casesGraded: number;
+  casesCorrect: number;
+  gradedCaseIds: number[];
+  cumulativeReturnBps: number;
+  cumulativeNetTinybar: string;
+  cumulativeCapitalTinybar: string;
+  treasuryBalanceTinybar: string;
+  shareToken: string | null;
+}
+
+export interface FleetStatusChange {
+  status?: string;
+  at?: string;
+  reason?: string;
+  [k: string]: unknown;
+}
+
+/** One juror in the fleet registry — GET /fleet. */
+export interface FleetJuror {
+  id: string;
+  name: string;
+  ensName: string | null;
+  status: FleetStatus | string;
+  generation: number;
+  parent: string | null;
+  strategy: {
+    evidenceBudgetTinybar: string;
+    confidenceCeilingBps: number;
+    preferredTools: string[];
+    persona: string;
+  } | null;
+  mutation: unknown;
+  address: string;
+  hotWallet: string | null;
+  shareToken: string | null;
+  erc8004AgentId: string | null;
+  retiredReason: string | null;
+  retiredAt: string | null;
+  statusHistory: FleetStatusChange[];
+  ensPending: unknown;
+  txs: Record<string, unknown>;
+  hashscan: string;
+  trackRecord: FleetTrackRecord | null;
+}
+
+export interface FleetResponse {
+  jurors: FleetJuror[];
+  caseCount: number;
+  source: { resolver: string; treasury: string; chainId: number };
+  trackRecordError: string | null;
+  rules: { retireReturnBps: number; minGraded: number; probationCases: number; minActive: number };
+}
+
+export interface FleetAccountBalance {
+  accountId: string | null;
+  hbar: string | null;
+  error?: string;
+}
+
+/** Live Sepolia state of an ENS name (nyaya.eth or a juror subname), read by GET /fleet/audit. */
+export interface EnsNameState {
+  name?: string;
+  ensName?: string;
+  label?: string;
+  status: string;
+  registered: boolean;
+  expiry: string | null;
+  expiresAt: string | null;
+  secondsLeft?: number;
+  latestOwner?: string | null;
+  isAvailable?: boolean;
+  isRenewable?: boolean;
+  gracePeriodLeftSec?: number;
+  resolver?: string;
+  [k: string]: unknown;
+}
+
+export interface FleetAuditJuror {
+  id: string;
+  ensName: string | null;
+  status: string;
+  address: string;
+  hotWallet: string | null;
+  keysAvailable: boolean;
+  balances: { main: FleetAccountBalance | null; hot: FleetAccountBalance | null } | null;
+  onChain: FleetTrackRecord | null;
+}
+
+export interface FleetAudit {
+  at: string;
+  operatorKeyConfigured: boolean;
+  operatorKeyAddress: string | null;
+  hedera: Record<string, unknown>;
+  sepolia: {
+    rpc: string;
+    parent: EnsNameState | null;
+    subnames?: Record<string, EnsNameState>;
+    [k: string]: unknown;
+  } | null;
+  jurors: FleetAuditJuror[];
+  operableJurors: number;
+  attention: string[];
+  trackRecordError: string | null;
+}

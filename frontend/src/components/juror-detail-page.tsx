@@ -6,6 +6,19 @@ import { BuySharesPanel } from './buy-shares-panel';
 import { TickingPrice } from './ticking-price';
 import { JurorPipeline } from './agent-pipeline';
 import { ErrorState, Spinner, EmptyState } from './ui';
+import { useFleet, useFleetAudit } from '../lib/court';
+import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
+
+function BackToJurors() {
+  return (
+    <Link to="/jurors" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-fg hover:text-ink transition-colors w-fit group">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="group-hover:-translate-x-0.5 transition-transform">
+        <path d="M9 11L5 7L9 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      All jurors
+    </Link>
+  );
+}
 
 function formatHbar(v: number): string {
   return `${v.toFixed(4)} HBAR`;
@@ -16,6 +29,8 @@ export function JurorDetailPage() {
   const { juror, loading, error, reload } = useJurorMarket(id);
   const { history, loading: historyLoading } = useJurorHistory(id);
   const { config: chainConfig } = useChainConfig();
+  const fleet = useFleet();
+  const audit = useFleetAudit();
   // Only fetch the case if this juror has actually judged one — a fresh juror's lastCaseId is null, and
   // useMarket('') would otherwise fire a request for a case that doesn't exist.
   const { market: lastCase } = useMarket(juror?.lastCaseId ?? '');
@@ -34,7 +49,17 @@ export function JurorDetailPage() {
     );
   }
 
-  if (error || !juror) return <ErrorState message={error ?? 'Juror not found'} onRetry={reload} />;
+  if (error || !juror) {
+    return (
+      <div className="flex flex-col gap-6 pt-8">
+        <BackToJurors />
+        <ErrorState message={error ?? 'Juror not found'} onRetry={reload} />
+      </div>
+    );
+  }
+
+  const fj = fleet.data?.jurors.find(f => f.id === juror.id);
+  const aj = audit.data?.jurors.find(a => a.id === juror.id);
 
   const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : 0;
   const returnPct = Number(juror.cumulativeReturnBps) / 100;
@@ -43,20 +68,23 @@ export function JurorDetailPage() {
   return (
     <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.1 } } }} className="flex flex-col gap-8 pb-32 pt-8">
       <motion.div variants={reveal}>
-        <Link to="/jurors" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-fg hover:text-ink transition-colors w-fit group">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="group-hover:-translate-x-0.5 transition-transform">
-            <path d="M9 11L5 7L9 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          All jurors
-        </Link>
+        <BackToJurors />
       </motion.div>
 
       <motion.div variants={reveal} className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
         <div className="flex flex-col gap-6">
           <div>
-            <h1 className="font-serif text-4xl text-ink sm:text-5xl">{juror.name}</h1>
-            <p className="mt-1 font-mono text-xs text-muted-fg">{juror.ensName}</p>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-fg">{juror.persona}</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <h1 className="font-serif text-4xl text-ink sm:text-5xl">{juror.name}</h1>
+              {fj ? <FleetStatusBadge status={fj.status} /> : fleet.error && !fleet.data ? <span className="font-mono text-micro text-slashed">status unavailable</span> : null}
+            </div>
+            <p className="mt-2 text-xs"><EnsName name={fj?.ensName ?? juror.ensName} audit={audit.data} /></p>
+            <EnsExpiredNote audit={audit.data} className="mt-3 max-w-xl" />
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-fg">{personaWithoutName(juror.persona, juror.name)}</p>
+          </div>
+
+          <div className="max-w-xl">
+            <JurorFleetFacts fleet={fleet} fleetJuror={fj} audit={audit} auditJuror={aj} />
           </div>
 
           <div className="grid grid-cols-3 gap-4 border-y border-line py-5">
@@ -71,8 +99,14 @@ export function JurorDetailPage() {
               </p>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1.5">Cases judged</p>
-              <p className="font-serif text-2xl tabular-nums text-ink">{juror.casesJudged}</p>
+              <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1.5">{fj?.trackRecord ? 'Graded on-chain' : 'Cases judged'}</p>
+              {fj?.trackRecord ? (
+                <p className="font-serif text-2xl tabular-nums text-ink" title={`graded cases ${fj.trackRecord.gradedCaseIds.join(', ')}`}>
+                  {fj.trackRecord.casesCorrect}<span className="text-ink-3">/{fj.trackRecord.casesGraded} correct</span>
+                </p>
+              ) : (
+                <p className="font-serif text-2xl tabular-nums text-ink">{juror.casesJudged}</p>
+              )}
             </div>
           </div>
 

@@ -6,7 +6,7 @@ import { BaseError, ContractFunctionRevertedError, decodeEventLog } from 'viem';
 import { ApiError, request } from './api';
 import { NYAYA_RESOLVER_ABI } from './abi';
 import { HEDERA_CHAIN_ID } from './chains';
-import type { ActivityEvent, Case, ChainConfig, JurorMarket } from '../types';
+import type { ActivityEvent, Case, ChainConfig, FleetAudit, FleetResponse, JurorMarket } from '../types';
 
 export type CourtCaseStatus = 'opened' | 'investigating' | 'committed' | 'revealed' | 'outcome' | 'settled' | 'cancelled';
 export type PricingMode = 'normal' | 'raised' | 'closed';
@@ -210,9 +210,11 @@ export function usePolled<T>(path: string | null, pollMs = 0): Polled<T> {
     const slowTimer = setTimeout(() => { if (!cancelled) setSlow(true); }, 10_000);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let firstAttempts = 0;
     // One request at a time: the next poll is scheduled only after the current one settles, so a slow,
     // stale response can never land after (and overwrite) a newer one.
     async function load() {
+      let retrying = false;
       try {
         const result = await request<T>(path as string);
         if (cancelled) return;
@@ -220,15 +222,27 @@ export function usePolled<T>(path: string | null, pollMs = 0): Polled<T> {
         setError(undefined);
         setUpdatedAt(Date.now());
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e : new Error(String(e)));
+        if (cancelled) return;
+        // A first load that hits a transient failure (API unreachable, a proxy 5xx with no JSON body) is retried
+        // twice with a short backoff while the skeleton stays up, so a momentary blip does not flash an
+        // error before the data arrives. A real, repeated failure is still shown after the retries.
+        // A 5xx with a JSON body is the backend's own answer (e.g. court_not_configured), not a blip: shown at once.
+        const transient = e instanceof ApiError ? e.status === 0 || (e.status >= 500 && !e.body) : true;
+        if (first && transient && firstAttempts < 2) {
+          firstAttempts += 1;
+          retrying = true;
+          timer = setTimeout(() => void load(), 1000 * firstAttempts);
+          return;
+        }
+        setError(e instanceof Error ? e : new Error(String(e)));
       } finally {
-        if (!cancelled && first) {
+        if (!retrying && !cancelled && first) {
           first = false;
           setLoading(false);
           setSlow(false);
           clearTimeout(slowTimer);
         }
-        if (!cancelled && pollMs > 0) timer = setTimeout(() => void load(), pollMs);
+        if (!retrying && !cancelled && pollMs > 0) timer = setTimeout(() => void load(), pollMs);
       }
     }
     void load();
@@ -388,3 +402,10 @@ export function useOpenCase() {
 
   return { open, phase, error, hash, caseId, reset };
 }
+
+// ─── Fleet registry + live audit ────────────────────────────────────────────
+
+/** Fleet registry: status, generation, lineage, on-chain track record (GET /fleet). */
+export const useFleet = () => usePolled<FleetResponse>('/fleet', 30_000);
+/** Live audit: juror key availability, main/hot HBAR balances (mirror node), nyaya.eth state on Sepolia. */
+export const useFleetAudit = () => usePolled<FleetAudit>('/fleet/audit', 60_000);

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { useChainCases, useChainConfigQ, useCourtLedger, useHealth, useJurorList, useNow, type LedgerEntry, type LedgerResponse } from '../lib/court';
+import { useChainCases, useChainConfigQ, useCourtLedger, useFleet, useFleetAudit, useHealth, useJurorList, useNow, type LedgerEntry, type LedgerResponse } from '../lib/court';
+import { ensExpiredText, ensParentState } from './fleet';
 import { explorerUrl, timeAgo } from '../lib/format';
 import { ExtLink, Hbar, LiveDot, StatTile, TopicLink } from './kit';
 import { LiveActivityPanel } from './live-activity-panel';
@@ -57,6 +58,8 @@ export function HomePage() {
   const cases = useChainCases();
   const jurors = useJurorList();
   const config = useChainConfigQ();
+  const fleet = useFleet();
+  const audit = useFleetAudit();
 
   const t = ledger.data?.totals;
   const revenue = t ? BigInt(t.revenueTinybar) : 0n;
@@ -66,15 +69,18 @@ export function HomePage() {
   const list = cases.data ?? [];
   const resolved = list.filter(c => c.status === 'resolved' && c.outcome !== 0).length;
   const cancelled = list.filter(c => c.status === 'resolved' && c.outcome === 0).length;
-  const open = list.filter(c => c.status !== 'resolved').length;
+  const unresolved = list.filter(c => c.status !== 'resolved');
+  // Open on chain but past the resolution time and still not settled: stalled, awaiting an outcome/settlement.
+  const stalled = unresolved.filter(c => new Date(c.resolvesAt).getTime() < Date.now()).length;
+  const open = unresolved.length - stalled;
 
   const js = jurors.data?.jurors ?? [];
-  // /jurors has no status field today, so the tile counts registered jurors. If a status appears, count only
-  // active + probation as serving.
-  const statuses = js.map(j => (j as { status?: string }).status);
-  const hasStatus = statuses.some(Boolean);
-  const serving = statuses.filter(st => st === 'active' || st === 'probation').length;
-  const ensParent = ensParentOf(js.map(j => j.ensName));
+  // Serving = active + probation in the fleet registry (GET /fleet). Until /fleet answers, count registered jurors.
+  const fleetJurors = fleet.data?.jurors;
+  const hasStatus = Boolean(fleetJurors);
+  const serving = fleetJurors?.filter(j => j.status === 'active' || j.status === 'probation').length ?? 0;
+  const ensParent = ensParentOf((fleetJurors ?? js).map(j => j.ensName));
+  const ensState = ensParentState(audit.data);
   const withShares = js.filter(j => j.sharePrice.registered).length;
   const resolver = config.data?.contracts.NyayaResolver;
 
@@ -139,24 +145,41 @@ export function HomePage() {
           error={cases.error}
           onRetry={cases.reload}
           value={cases.data ? resolved : undefined}
-          sub={cases.data ? `${open} in progress · ${cancelled} cancelled · ${list.length} total` : undefined}
+          sub={cases.data ? `${open} in progress · ${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
           source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
         />
         <StatTile
           label={hasStatus ? 'Active jurors' : 'Registered jurors'}
-          loading={jurors.loading && !jurors.data}
+          loading={!jurors.data && !fleet.data && (jurors.loading || fleet.loading || !jurors.error)}
           slow={jurors.slow}
           error={jurors.error}
           onRetry={jurors.reload}
-          value={jurors.data ? (hasStatus ? serving : js.length) : undefined}
-          sub={jurors.data ? `${hasStatus ? `${js.length} registered · ` : ''}${withShares} with a share token` : undefined}
-          source={ensParent ? <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`}>{ensParent} on Sepolia</ExtLink> : <span className="text-ink-3">ENS parent unknown (juror names disagree or missing)</span>}
+          value={fleetJurors ? serving : jurors.data ? js.length : undefined}
+          sub={
+            <>
+              {fleetJurors ? `${fleetJurors.length} in fleet` : `${js.length} registered`}
+              {jurors.data ? ` · ${withShares} with a share token` : ''}
+              {audit.data ? ` · ${audit.data.operableJurors} with keys` : ''}
+              {ensState && !ensState.registered && <span className="mt-1 block text-pending">{ensExpiredText(ensState)}</span>}
+            </>
+          }
+          source={
+            ensParent ? (
+              ensState && !ensState.registered ? (
+                <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`} className="text-pending" title={ensExpiredText(ensState)}>{ensParent} on Sepolia: expired</ExtLink>
+              ) : (
+                <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`}>{ensParent} on Sepolia{ensState?.registered ? '' : audit.loading ? ' (checking…)' : ''}</ExtLink>
+              )
+            ) : (
+              <span className="text-ink-3">ENS parent unknown (juror names disagree or missing)</span>
+            )
+          }
         />
       </section>
 
       <section className="grid grid-cols-12 gap-6">
         <div className="col-span-12 lg:col-span-8">
-          <LiveActivityPanel ledger={ledger} limit={10} />
+          <LiveActivityPanel ledger={ledger} cases={cases} limit={10} />
         </div>
         <aside className="col-span-12 lg:col-span-4">
           <div className="rounded-md border border-line bg-surface">
