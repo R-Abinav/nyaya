@@ -148,4 +148,7 @@ export interface EvidenceTrail {
   outcome?: 'committed' | 'declined';
   selectedOutcome?: string;
   declineReason?: string;
+  /** true while the commit window is open: ruling, confidence and analysis are withheld by the backend. */
+  sealed?: boolean;
+  sealedUntil?: number;
 }

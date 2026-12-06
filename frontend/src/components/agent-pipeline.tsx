@@ -111,6 +111,9 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
                   <p className="mt-2 text-muted-fg text-xs"><span className="font-medium text-ink">Stop reason:</span> {trail.stopReason}</p>
                 )}
               </div>
+              {trail.sealed && (
+                <p className="text-micro text-pending">Ruling sealed until the commit window closes on-chain.</p>
+              )}
               {trail.selectedOutcome && (
                 <p className="mt-2 text-sm font-medium text-accent">
                   Selected Outcome: {trail.selectedOutcome} (Fraction: {trail.bettingFraction})

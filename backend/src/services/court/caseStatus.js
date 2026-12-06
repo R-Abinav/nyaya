@@ -159,12 +159,24 @@ async function getCaseStatus(caseIdInput, options = {}) {
       sides[j.ruling].stake += stake;
       sides[j.ruling].weightedConf += stake * BigInt(j.confidenceBps);
     }
-    const [ruling, side] = Object.entries(sides).sort((a, b) => (b[1].stake > a[1].stake ? 1 : b[1].stake < a[1].stake ? -1 : 0))[0];
-    consensus = {
-      ruling,
-      confidenceBps: side.stake > 0n ? Number(side.weightedConf / side.stake) : 0,
-      stakeWeight: total > 0n ? Number((side.stake * 10_000n) / total) : 0,
-    };
+    const ranked = Object.entries(sides).sort((a, b) => (b[1].stake > a[1].stake ? 1 : b[1].stake < a[1].stake ? -1 : 0));
+    const [ruling, side] = ranked[0];
+    if (ranked.length > 1 && ranked[1][1].stake === side.stake) {
+      // Equal top stakes: there is no stake-weighted answer, so say so rather than pick a side arbitrarily.
+      const tied = ranked.filter(([, s]) => s.stake === side.stake);
+      consensus = {
+        ruling: 'tie',
+        tiedRulings: tied.map(([r]) => r),
+        confidenceBps: null,
+        stakeWeight: total > 0n ? Number((side.stake * 10_000n) / total) : 0,
+      };
+    } else {
+      consensus = {
+        ruling,
+        confidenceBps: side.stake > 0n ? Number(side.weightedConf / side.stake) : 0,
+        stakeWeight: total > 0n ? Number((side.stake * 10_000n) / total) : 0,
+      };
+    }
   }
 
   let outcome;

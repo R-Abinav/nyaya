@@ -17,6 +17,8 @@ const { complete } = require('../llmService');
 
 const CASE_TYPES = ['rocket-launch', 'flight-delay', 'github-stars'];
 const LOOKUP_TTL_MS = 10 * 60 * 1000;
+const GITHUB_LOOKUP_TTL_MS = 2 * 60 * 1000; // star counts move; keep the "already met?" check fresh
+const INTAKE_LLM_DEADLINE_MS = 20_000; // intake sits in the request path: give up on the LLM chain after 20 s
 const RESOLUTION_BUFFER_AFTER_WINDOW_SEC = 15 * 60;
 
 class IntakeRejection extends Error {
@@ -62,11 +64,11 @@ function preScreen(question) {
 
 // --- upstream existence checks (cached) ----------------------------------------------------------------------
 const lookupCache = new Map();
-async function cachedLookup(key, fn) {
+async function cachedLookup(key, fn, ttlMs = LOOKUP_TTL_MS) {
   const hit = lookupCache.get(key);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
   const value = await fn();
-  lookupCache.set(key, { expiresAt: Date.now() + LOOKUP_TTL_MS, value });
+  lookupCache.set(key, { expiresAt: Date.now() + ttlMs, value });
   return value;
 }
 
@@ -83,8 +85,15 @@ async function lookupGithubRepo(owner, repo) {
     if (response.status === 404) return { exists: false };
     if (!response.ok) throw new UpstreamUnavailableError('GitHub API', `HTTP ${response.status}`);
     const body = await response.json();
-    return { exists: true, fullName: body.full_name, private: body.private, archived: body.archived };
-  });
+    return {
+      exists: true,
+      fullName: body.full_name,
+      private: body.private,
+      archived: body.archived,
+      stars: Number.isInteger(body.stargazers_count) ? body.stargazers_count : null,
+      fetchedAt: new Date().toISOString(),
+    };
+  }, GITHUB_LOOKUP_TTL_MS);
 }
 
 async function lookupLaunch(launchId) {
@@ -103,7 +112,9 @@ async function lookupLaunch(launchId) {
       name: body.name,
       net: body.net,
       windowEnd: body.window_end || body.net,
-      status: body.status ? (body.status.abbrev || body.status.name) : null,
+      status: body.status ? (body.status.name || body.status.abbrev || null) : null,
+      statusAbbrev: body.status && body.status.abbrev ? body.status.abbrev : null,
+      statusId: body.status && Number.isInteger(body.status.id) ? body.status.id : null,
     };
   });
 }
@@ -127,6 +138,7 @@ async function classify(question) {
       { role: 'user', content: question },
     ],
     preferFast: true,
+    deadlineMs: INTAKE_LLM_DEADLINE_MS,
     jsonMode: true,
     temperature: 0,
     maxTokens: 400,
@@ -145,7 +157,21 @@ async function classify(question) {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GH_NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/;
 const ICAO24_RE = /^[0-9a-f]{6}$/i;
-const FINAL_LAUNCH_STATUSES = new Set(['Success', 'Failure', 'Partial Failure', 'Launch Successful', 'Launch Failure']);
+// Launch Library 2 statuses that already decide "will it scrub (fail to lift off in its window)?": the launch
+// has left the pad, so the answer is already No. Checked live on 2026-12-06 against
+// https://ll.thespacedevs.com/2.2.0/config/launchstatus/ and .../2.3.0/config/launch_statuses/ ({ id, name, abbrev }):
+// 3 Success "Launch Successful", 4 Failure "Launch Failure", 6 In Flight "Launch in Flight",
+// 7 Partial Failure "Launch was a Partial Failure", 9 Deployed "Payload Deployed". Compared on the numeric id, then
+// abbrev, then name (same sets as runner/resolutionChecker.js launchHasLeftPad).
+const FINAL_LAUNCH_STATUS_IDS = new Set([3, 4, 6, 7, 9]);
+const FINAL_LAUNCH_ABBREVS = new Set(['Success', 'Failure', 'In Flight', 'Partial Failure', 'Deployed']);
+const FINAL_LAUNCH_NAMES = new Set(['Launch Successful', 'Launch Failure', 'Launch in Flight', 'Launch was a Partial Failure', 'Payload Deployed']);
+
+function launchAlreadyDecided(launch) {
+  if (launch.statusId != null) return FINAL_LAUNCH_STATUS_IDS.has(launch.statusId);
+  if (launch.statusAbbrev) return FINAL_LAUNCH_ABBREVS.has(launch.statusAbbrev);
+  return FINAL_LAUNCH_NAMES.has(launch.status);
+}
 
 async function validate(caseType, params, question, nowSec) {
   if (!CASE_TYPES.includes(caseType)) throw new IntakeRejection(`Unsupported case type "${caseType}". Supported: ${CASE_TYPES.join(', ')}.`);
@@ -164,6 +190,12 @@ async function validate(caseType, params, question, nowSec) {
     }
     const repoInfo = await lookupGithubRepo(owner, repo);
     if (!repoInfo.exists || repoInfo.private) throw new IntakeRejection(`GitHub has no public repository ${owner}/${repo}.`);
+    if (repoInfo.stars === null) throw new UpstreamUnavailableError('GitHub API', `no stargazers_count for ${repoInfo.fullName}`);
+    if (repoInfo.stars >= threshold) {
+      throw new IntakeRejection(
+        `${repoInfo.fullName} already has ${repoInfo.stars} stars (GitHub API, read ${repoInfo.fetchedAt}), at or above ${threshold}; the outcome is already decided. Ask about a higher threshold.`,
+      );
+    }
     const [canonOwner, canonRepo] = repoInfo.fullName.split('/');
     return {
       params: { owner: canonOwner, repo: canonRepo, threshold },
@@ -177,6 +209,9 @@ async function validate(caseType, params, question, nowSec) {
     const icao24 = String(params.icao24 || '').trim().toLowerCase();
     if (!ICAO24_RE.test(icao24)) throw new IntakeRejection('flight-delay needs a 6-character hex ICAO24 aircraft address.');
     if (!question.toLowerCase().includes(icao24)) throw new IntakeRejection(`The ICAO24 address ${icao24} does not appear in the question.`);
+    // No upstream existence check here, deliberately: OpenSky's aircraft metadata endpoint
+    // (/api/metadata/aircraft/icao/<icao24>) answers 410 Gone, and the anonymous /api/states/all only lists
+    // aircraft transmitting right now, so "not seen" proves nothing about whether the address exists.
     return {
       params: { icao24 },
       text: `Will the aircraft with ICAO24 address ${icao24} still be on the ground at resolution time?`,
@@ -191,7 +226,10 @@ async function validate(caseType, params, question, nowSec) {
   if (!question.toLowerCase().includes(launchId)) throw new IntakeRejection(`The launch id ${launchId} does not appear in the question.`);
   const launch = await lookupLaunch(launchId);
   if (!launch.exists) throw new IntakeRejection(`Launch Library 2 has no launch ${launchId}.`);
-  if (launch.status && FINAL_LAUNCH_STATUSES.has(launch.status)) {
+  if (!launch.status && !launch.statusAbbrev && launch.statusId == null) {
+    throw new IntakeRejection(`Launch Library 2 reports no status for launch ${launchId}; its outcome could not be re-checked.`);
+  }
+  if (launchAlreadyDecided(launch)) {
     throw new IntakeRejection(`Launch ${launchId} already has a final status (${launch.status}); there is nothing left to judge.`);
   }
   const windowEndSec = Math.floor(Date.parse(launch.windowEnd) / 1000);

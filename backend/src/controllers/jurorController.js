@@ -242,28 +242,10 @@ function getJurorDetails(req, res) {
  * and (for a declined juror) why confidence stayed low. Structured data, not a log line, so the frontend
  * can render it after the fact.
  */
-function getCaseReasoning(req, res) {
-  const { caseId } = req.params;
-  const trails = getTrailsForCase(caseId);
-  res.json({ caseId, jurors: trails });
-}
-
-/**
- * Get one juror's persisted reasoning trail for a case.
- */
-function getJurorReasoning(req, res) {
-  const { caseId, jurorId } = req.params;
-  const trail = getTrail(caseId, jurorId);
-  if (!trail) {
-    return res.status(404).json({ error: `No reasoning trail for juror ${jurorId} on case ${caseId}.` });
-  }
-  res.json(trail);
-}
+// Reasoning trails are served only through routes/juror.js + runner/trailVisibility.js, sealed until the commit deadline.
 
 module.exports = {
   investigateWithAllJurors,
   getJurorInfo,
   getJurorDetails,
-  getCaseReasoning,
-  getJurorReasoning,
 };

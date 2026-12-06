@@ -13,6 +13,8 @@
  *  - HTTP 401 / 403: the provider is dropped for the life of the process (bad key), next provider.
  *  - Any other failure (400, empty or malformed answer): next provider, no retry.
  *  - Every provider failed: throw LlmUnavailableError with the full `attempts` trail. Never a made-up answer.
+ *  - Optional `deadlineMs` (a time budget for the whole call, in ms): once it has passed no further attempt
+ *    starts, each HTTP call's timeout is capped to the time left, and LlmUnavailableError lists what was tried.
  *  - The answer always says which provider and model produced it, so callers can show it honestly.
  *  - Identical successful requests are served from an in-memory cache. Errors are never cached.
  */
@@ -174,9 +176,9 @@ function extractMessage(data, jsonMode) {
   return { role: 'assistant', content, tool_calls: toolCalls };
 }
 
-async function callProviderOnce(provider, body) {
+async function callProviderOnce(provider, body, timeoutMs = env.LLM_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), env.LLM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(provider.url, {
       method: 'POST',
@@ -202,7 +204,7 @@ async function callProviderOnce(provider, body) {
     return await response.json();
   } catch (error) {
     if (error.name === 'AbortError') {
-      const err = new Error(`timeout after ${env.LLM_TIMEOUT_MS} ms`);
+      const err = new Error(`timeout after ${timeoutMs} ms`);
       err.retryable = true;
       throw err;
     }
@@ -218,8 +220,12 @@ async function callProviderOnce(provider, body) {
  *   model: string, attempts: Array<{ provider, model, error }>, cached?: boolean }>}
  * @throws {LlmUnavailableError}
  */
-async function complete({ messages, tools, preferFast = false, maxTokens, temperature, jsonMode = false } = {}) {
+async function complete({ messages, tools, preferFast = false, maxTokens, temperature, jsonMode = false, deadlineMs } = {}) {
   if (!Array.isArray(messages) || messages.length === 0) throw new TypeError('complete() needs a non-empty messages array');
+  if (deadlineMs !== undefined && !(Number.isFinite(deadlineMs) && deadlineMs > 0)) throw new TypeError('complete() deadlineMs must be a positive number of milliseconds');
+  const stopAt = deadlineMs !== undefined ? Date.now() + deadlineMs : null;
+  const timeLeft = () => (stopAt === null ? Infinity : stopAt - Date.now());
+  const deadlineError = () => `deadline of ${deadlineMs} ms passed; no further attempts`;
 
   const cleanMessages = sanitizeMessages(messages);
   const key = cacheKey({ messages: cleanMessages, tools: tools || null, maxTokens: maxTokens || null, temperature: temperature ?? null, jsonMode });
@@ -227,7 +233,9 @@ async function complete({ messages, tools, preferFast = false, maxTokens, temper
   if (cached) return { ...cached, message: { ...cached.message }, cached: true };
 
   const attempts = [];
+  let deadlineHit = false;
   for (const name of providerOrder(preferFast)) {
+    if (deadlineHit) break;
     const provider = providerConfig(name);
     if (!provider.apiKey) {
       attempts.push({ provider: name, model: provider.model, error: `skipped: ${provider.keyEnv} is not set` });
@@ -240,9 +248,19 @@ async function complete({ messages, tools, preferFast = false, maxTokens, temper
 
     const body = buildBody({ model: provider.model, messages: cleanMessages, tools, maxTokens, temperature, jsonMode });
     for (let attempt = 0; attempt <= MAX_RETRIES_PER_PROVIDER; attempt++) {
+      if (timeLeft() <= 0) {
+        attempts.push({ provider: name, model: provider.model, error: deadlineError() });
+        deadlineHit = true;
+        break;
+      }
       try {
         await waitForSlot(name);
-        const data = await callProviderOnce(provider, body);
+        if (timeLeft() <= 0) {
+          attempts.push({ provider: name, model: provider.model, error: deadlineError() });
+          deadlineHit = true;
+          break;
+        }
+        const data = await callProviderOnce(provider, body, Math.min(env.LLM_TIMEOUT_MS, Math.max(1, Math.floor(timeLeft()))));
         const message = extractMessage(data, jsonMode);
         const result = { message, provider: name, model: data.model || provider.model, attempts };
         cacheSet(key, { message, provider: result.provider, model: result.model, attempts: [...attempts] });
@@ -255,6 +273,7 @@ async function complete({ messages, tools, preferFast = false, maxTokens, temper
         }
         if (!error.retryable || attempt === MAX_RETRIES_PER_PROVIDER) break;
         const backoff = Math.min(error.retryAfterMs || BASE_BACKOFF_MS * 2 ** attempt, MAX_RETRY_AFTER_MS);
+        if (backoff >= timeLeft()) break; // the retry could not start before the deadline; try the next provider
         await sleep(backoff);
       }
     }

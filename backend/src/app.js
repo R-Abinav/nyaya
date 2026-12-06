@@ -9,6 +9,26 @@ const app = express();
 // On-chain values (case ids, tinybar amounts) arrive as BigInt from ethers; serialise them as strings.
 app.set('json replacer', (_key, value) => (typeof value === 'bigint' ? value.toString() : value));
 
+// CORS: only the configured frontend origin(s) (FRONTEND_ORIGIN, comma-separated) may call the API from a
+// browser. Agents calling server-to-server are unaffected. x402 headers are allowed and exposed so a browser
+// payer can read the 402 challenge and the settlement receipt.
+const allowedOrigins = String(process.env.FRONTEND_ORIGIN || '')
+  .split(',')
+  .map(origin => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-PAYMENT, PAYMENT-SIGNATURE, X-Admin-Key');
+    res.setHeader('Access-Control-Expose-Headers', 'PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 // Middleware
 app.use(express.json());
 

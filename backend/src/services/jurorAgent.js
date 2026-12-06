@@ -16,6 +16,19 @@ const CONFIDENCE_THRESHOLD_BPS = 4000; // 40%
 
 const TINYBAR_PER_HBAR = 100_000_000;
 
+/** A juror stops investigating (and declines) this long before the case's commit deadline. */
+const COMMIT_SAFETY_MARGIN_MS = 60_000;
+
+/** commitDeadline as epoch ms: accepts an ISO string, a Date, epoch seconds or epoch ms. null if unknown. */
+function parseDeadlineMs(value) {
+  if (value == null || value === '') return null;
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null;
+  const n = typeof value === 'number' || typeof value === 'bigint' || /^\d+$/.test(String(value)) ? Number(value) : NaN;
+  if (Number.isFinite(n)) return n < 1e12 ? n * 1000 : n;
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 /**
  * Juror Agent Service
  *
@@ -105,13 +118,27 @@ async function executeRealX402ToolCall(toolName, args, jurorId) {
 }
 
 /**
- * Records one paid evidence call as a cost on the Court ledger (HCS). A ledger failure is returned (and
- * recorded in the trail by the caller) but never aborts the juror's investigation.
+ * Records one paid evidence call on the Court ledger (HCS). The juror's hot wallet paid it, not the Court, so
+ * the entry is tagged paidBy:'juror' and the ledger reports it as juror spend, separate from the Court's own
+ * costs. Only cases the Court opened (a CourtCase row exists) are logged: the ledger is the Court's book, and
+ * evidence on a non-Court case is still fully recorded in the juror's own reasoning trail.
+ * A ledger failure is returned (and recorded in the trail by the caller) but never aborts the investigation.
  */
 async function logEvidenceCost({ caseId, juror, tool, amountTinybar, txId }) {
+  let courtCase;
+  try {
+    const prisma = require('../db');
+    courtCase = await prisma.courtCase.findUnique({ where: { caseId: String(caseId) }, select: { id: true } });
+  } catch (error) {
+    logger.error('LEDGER_COURT_CASE_LOOKUP_FAILED', { caseId, juror: juror.id, tool, txId, message: error.message });
+    return { ledger: null, ledgerError: `not logged: could not check whether case ${caseId} is a Court case: ${error.message}` };
+  }
+  if (!courtCase) {
+    return { ledger: null, ledgerError: null, ledgerSkipped: `case ${caseId} was not opened by the Court; evidence spend is recorded in this trail only` };
+  }
   try {
     const { logCost } = require('./court/ledger');
-    const receipt = await logCost({ caseId: String(caseId), kind: 'evidence', amountTinybar, txId, juror: juror.address, tool });
+    const receipt = await logCost({ caseId: String(caseId), kind: 'evidence', amountTinybar, txId, juror: juror.address, tool, paidBy: 'juror', courtCase: true });
     return { ledger: receipt, ledgerError: null };
   } catch (error) {
     logger.error('LEDGER_LOG_COST_FAILED', { caseId, juror: juror.id, tool, txId, message: error.message });
@@ -200,11 +227,12 @@ async function executeToolCall(toolCall, caseId, jurorId) {
     return entry;
   }
 
-  const { ledger, ledgerError } = await logEvidenceCost({
+  const { ledger, ledgerError, ledgerSkipped } = await logEvidenceCost({
     caseId, juror, tool: toolName, amountTinybar: entry.costTinybar, txId: entry.txId,
   });
   entry.ledger = ledger;
   entry.ledgerError = ledgerError;
+  if (ledgerSkipped) entry.ledgerSkipped = ledgerSkipped;
   return entry;
 }
 
@@ -212,11 +240,12 @@ async function executeToolCall(toolCall, caseId, jurorId) {
  * One LLM turn through llmService.complete(). Returns { message } on success, or { error } with the
  * per-provider attempts when every free provider failed. Records provider/model per turn in the trail.
  */
-async function runLlmTurn(messages, tools, evidenceTrail) {
+async function runLlmTurn(messages, tools, evidenceTrail, stopAtMs = null) {
   const { complete } = require('./llmService');
   const turn = evidenceTrail.llmTurns.length + 1;
   try {
-    const { message, provider, model, attempts } = await complete({ messages, tools });
+    const deadlineMs = stopAtMs != null ? Math.max(1, stopAtMs - Date.now()) : undefined;
+    const { message, provider, model, attempts } = await complete({ messages, tools, deadlineMs });
     evidenceTrail.llmTurns.push({ turn, provider, model, attempts: attempts || [], at: new Date().toISOString() });
     return { message: { role: 'assistant', content: message?.content ?? null, tool_calls: message?.tool_calls }, provider, model };
   } catch (error) {
@@ -289,7 +318,7 @@ Remember:
 - Each tool call is paid over x402 from your treasury; each tool's description states its price
 - Your net profit = reward - total evidence spend (if correct) or -stake - spend (if incorrect)
 - Stop when your ruling and profit-maximizing betting fraction are stable OR when more evidence won't improve them enough to justify the cost
-- If a tool returns an error, you were not charged by the gateway; decide whether to retry, use another tool, or rule
+- If a tool returns an error, the treasury withdrawal for that call already happened and still counts as spend on this case; decide whether retrying, another tool, or ruling now is worth it
 
 When ready to rule, use this exact format:
 Chosen Outcome: <Yes or No>
@@ -304,19 +333,30 @@ The betting fraction is the fraction of your maximum stake allocation you choose
   let llmDeclineReason = null;
   let lastLlm = null;
 
+  // Evidence can only be withdrawn before the commit deadline, and the commit itself has to land before it.
+  // Stop investigating COMMIT_SAFETY_MARGIN_MS before the deadline (when the deadline is known) and decline.
+  const commitDeadlineMs = parseDeadlineMs(commitDeadline);
+  const stopAtMs = commitDeadlineMs != null ? commitDeadlineMs - COMMIT_SAFETY_MARGIN_MS : null;
+  const pastStop = () => stopAtMs != null && Date.now() >= stopAtMs;
+  const deadlineReason = () =>
+    `Stopped investigating ${COMMIT_SAFETY_MARGIN_MS / 1000}s before the commit deadline (${new Date(commitDeadlineMs).toISOString()}) ` +
+    `after ${evidenceTrail.toolCalls.length} evidence call(s), so there is no time left to rule and commit safely.`;
+
   function addSpend(entry) {
     evidenceTrail.toolCalls.push(entry);
     evidenceTrail.totalSpentTinybar = (BigInt(evidenceTrail.totalSpentTinybar) + BigInt(entry.withdrawnTinybar)).toString();
     evidenceTrail.totalSpent = tinybarToHbar(evidenceTrail.totalSpentTinybar);
   }
 
-  let turn = await runLlmTurn(messages, tools, evidenceTrail);
-  if (turn.error) {
-    llmDeclineReason = `Every free LLM provider failed before the first turn: ${turn.error.message}`;
+  let turn = pastStop() ? null : await runLlmTurn(messages, tools, evidenceTrail, stopAtMs);
+  if (!turn) {
+    llmDeclineReason = deadlineReason();
+  } else if (turn.error) {
+    llmDeclineReason = pastStop() ? deadlineReason() : `Every free LLM provider failed before the first turn: ${turn.error.message}`;
   } else {
     lastLlm = { provider: turn.provider, model: turn.model };
   }
-  let assistantMessage = turn.message;
+  let assistantMessage = turn ? turn.message : null;
 
   // Tool calling loop - no hard cap, agent decides when to stop
   let iteration = 0;
@@ -329,6 +369,7 @@ The betting fraction is the fraction of your maximum stake allocation you choose
     messages.push(assistantMessage);
 
     for (const toolCall of assistantMessage.tool_calls) {
+      if (pastStop()) break;
       const entry = await executeToolCall(toolCall, caseId, jurorId);
       addSpend(entry);
 
@@ -342,10 +383,17 @@ The betting fraction is the fraction of your maximum stake allocation you choose
       });
     }
 
+    if (pastStop()) {
+      llmDeclineReason = deadlineReason();
+      console.warn(`[${juror.name}] ${llmDeclineReason}`);
+      break;
+    }
     console.log(`[${juror.name}] Asking for next decision...`);
-    turn = await runLlmTurn(messages, tools, evidenceTrail);
+    turn = await runLlmTurn(messages, tools, evidenceTrail, stopAtMs);
     if (turn.error) {
-      llmDeclineReason = `Every free LLM provider failed after ${evidenceTrail.toolCalls.length} evidence call(s): ${turn.error.message}`;
+      llmDeclineReason = pastStop()
+        ? deadlineReason()
+        : `Every free LLM provider failed after ${evidenceTrail.toolCalls.length} evidence call(s): ${turn.error.message}`;
       console.error(`[ALERT][SpentWithoutRuling] ${jurorId}: ${llmDeclineReason}`);
       break;
     }
@@ -433,16 +481,20 @@ function parseVerdict(content) {
   // cause rather than patching each regex separately.
   content = content.replace(/[*_]{1,2}/g, '');
 
-  // Extract betting fraction (0.0 to 1.0)
-  let bettingFraction = 0.5; // default
-  const bettingFractionMatch = content.match(/betting fraction[:\s]+(\d+\.?\d*)/i) ||
-                               content.match(/fraction[:\s]+(\d+\.?\d*)/i) ||
-                               content.match(/bet[:\s]+(\d+\.?\d*)/i);
+  // Extract betting fraction (0.0 to 1.0). No parseable fraction means no stated conviction: 0, so the
+  // juror falls below CONFIDENCE_THRESHOLD_BPS and declines, rather than staking an invented 50%.
+  let bettingFraction = 0;
+  const bettingFractionMatch = content.match(/betting fraction[:\s]+(\d+\.?\d*)(\s*%)?/i) ||
+                               content.match(/fraction[:\s]+(\d+\.?\d*)(\s*%)?/i) ||
+                               content.match(/bet[:\s]+(\d+\.?\d*)(\s*%)?/i);
   if (bettingFractionMatch) {
     let fraction = parseFloat(bettingFractionMatch[1]);
-    // Ensure it's between 0 and 1
-    if (fraction > 1) fraction = fraction / 100; // Convert percentage to fraction if needed
-    bettingFraction = Math.max(0, Math.min(1, fraction)); // Clamp between 0 and 1
+    // "85%" -> 0.85. A bare number is out of the asked-for 0.0-1.0 range in two ways: 1 < x < 2 (e.g. "1.5") is an
+    // over-shoot and clamps to 1; 2..100 (e.g. "40") is a percentage written without the sign -> /100. Neither
+    // turns a cautious "40" into a max stake nor a "1.5" into 1.5%. Above 100 is meaningless -> declined (0).
+    if (bettingFractionMatch[2] || (fraction >= 2 && fraction <= 100)) fraction = fraction / 100;
+    else if (fraction > 100) fraction = 0;
+    bettingFraction = Math.max(0, Math.min(1, fraction));
   }
 
   const outcomeMatch = content.match(/chosen outcome[:\s]+(.+)/i) ||
@@ -497,13 +549,13 @@ function generateCommitment(caseId, jurorAddress, ruling, confidenceBps, salt) {
  * commit.
  */
 function mapVerdictToRuling(verdictText) {
-  const normalized = String(verdictText || '').trim().toLowerCase();
-  if (['yes', 'true', 'succeed', 'succeeded', 'on-time', 'met'].some(word => normalized.includes(word))) {
-    return Ruling.Yes;
-  }
-  if (['no', 'false', 'fail', 'failed', 'delayed', 'not met', 'undetermined'].some(word => normalized.includes(word))) {
-    return Ruling.No;
-  }
+  // Whole-word, anchored match only. A substring test once mapped "undetermined" to No and "not met" to Yes
+  // (it contains "met"), i.e. it invented a ruling the model never gave. Anything that does not START with
+  // the word yes/no (e.g. "undetermined", "not met", "Outcome: Yes" with the label still attached) is
+  // Ruling.None, so the juror declines instead of committing a guess.
+  const text = String(verdictText || '');
+  if (/^\s*yes\b/i.test(text)) return Ruling.Yes;
+  if (/^\s*no\b/i.test(text)) return Ruling.No;
   return Ruling.None;
 }
 
@@ -695,6 +747,7 @@ module.exports = {
   investigateCase,
   generateCommitment,
   mapVerdictToRuling,
+  parseVerdict,
   verifyCommitmentAgainstResolver,
   generateSalt,
   calculateStake,

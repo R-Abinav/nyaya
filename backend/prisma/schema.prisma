@@ -280,3 +280,38 @@ model RunnerState {
   data          Json?
   updatedAt     DateTime  @updatedAt
 }
+
+// The case runner's working state for EVERY CaseOpened event it has seen on the current NyayaResolver, whether
+// the Court opened it (it then also has a CourtCase row, which the runner mirrors public notes into) or a wallet
+// did. Holds private data the chain must not see before reveal (each juror's salt), so it is never exposed by an
+// API route. Chain state is re-read before every step; this table only remembers what the chain cannot hold.
+model RunnerCase {
+  id             String    @id @default(cuid())
+  resolver       String // NyayaResolver address (lowercase) the case lives on
+  caseId         String // on-chain case id, decimal string
+  openBlock      Int
+  openTx         String
+  opener         String
+  caseType       String
+  question       String // exact on-chain question (Court cases end with " [params:<json>]")
+  bountyTinybar  BigInt
+  commitDeadline DateTime
+  resolutionTime DateTime
+  // opened | investigating | committed | revealed | outcome | settled | cancelled (mirrors chain + runner progress)
+  status         String    @default("opened")
+  // true once the runner has nothing left to do for this case (terminal on-chain and every follow-up done or
+  // permanently not applicable). Cases with finished=false are "in flight".
+  finished       Boolean   @default(false)
+  // true when the case was already settled/cancelled the first time the runner saw it.
+  historical     Boolean   @default(false)
+  steps          Json?
+  lastError      String?
+  lastErrorAt    DateTime?
+  errorCount     Int       @default(0)
+  nextAttemptAt  DateTime?
+  firstSeenAt    DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([resolver, caseId])
+  @@index([finished])
+}
