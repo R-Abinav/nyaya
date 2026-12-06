@@ -53,6 +53,7 @@ Show each tx in the explorer for 1–2 seconds; don't read hashes out. Cut waiti
 ## 2. Case IDs to show
 - Settled case with a slashed juror: **case 11** (`/cases/11`): juror-6 ruled yes and was slashed; outcome no. Its evidence calls failed (hollow hot wallets), which is disclosed.
 - Clean settled case, all three correct, real x402 evidence payments: **case 12** (`/cases/12`).
+- **Live case that settles while you record: case 13** (`/cases/13`, claude-code ≥ 158,330 stars). Commits close **17:56 IST**: before that, juror-6 shows as committed and hidden, and juror-4/5 show as declined. Reveal (trail pinned to IPFS) follows right after. Resolution is **18:41 IST**; the runner then submits the outcome and settles within ~1–2 min, and the ENS relay follows. Keep the local backend running (`/health`, runner `running`) until it settles. If you also run Render, start the local backend with nothing else changed and keep Render's `RUNNER_ENABLED=false` until case 13 is settled.
 - Case opened by an outside payer (Most Profitable Agent evidence): **[fill after keys / needs another team]**
 - Pre-event (ETHOnline) case, only as a "before" reference: case 10 on Resolver `0x5bcF…47D1` (historical, left alone by the runner).
 
@@ -70,7 +71,7 @@ Use a payer that is **not** the operator, Court or a juror (ideally another team
 ## 4. Partner prizes to select (exactly these 3)
 1. **Hedera**: Most Profitable Agent, Smartest DeFi Agent, Built on Hedera Continuity.
 2. **ENS**: Best Integration of AI Agents with ENSv2. **Needs the working live demo link** in the submission.
-3. **ParticleCS / Bloxchain**: Best Governed Agentic App. It was live on Sepolia by 15:10 IST Dec 6, so it is back in. The video **must show one allowed and one rejected action enforced on-chain**: open `/jurors` → "Governed authority" panel, then click the allowed tx (status COMPLETED) and the rejected tx (reverted, `ResourceNotFound`) on Etherscan.
+3. **ParticleCS / Bloxchain**: Best Governed Agentic App. It was live on Sepolia by 14:52 IST Dec 6, so it is back in. The video **must show one allowed and one rejected action enforced on-chain**: open `/jurors` → "Governed authority" panel, then click the allowed tx (status COMPLETED) and the rejected tx (reverted, `ResourceNotFound`) on Etherscan.
 
 ## 5. Bloxchain feedback form (required for the Bloxchain prize)
 Fill in https://forms.gle/DKkTisEkeEeh7nay7 with the repo URL, and mention it in the submission write-up.

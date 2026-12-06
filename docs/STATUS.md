@@ -1,5 +1,5 @@
 # Nyaya: status for Abinav
-Updated: 2026-12-06 ~15:20 IST (iteration 89)
+Updated: 2026-12-06 ~15:05 IST (iteration 89)
 
 ## ✅ What works now (local: backend :3000, frontend :5173)
 - **Court live on testnet.** Court `0.0.11759453`, HCS ledger `0.0.11759454`, verdicts `0.0.11759456`. Intake runs on Groq. Jurors answer with Nemotron free via OpenRouter.
@@ -7,7 +7,7 @@ Updated: 2026-12-06 ~15:20 IST (iteration 89)
   - **#11** (`/cases/11`): the Court's consensus said *yes* and the outcome was *no*. juror-6 was **slashed**, juror-5 won +218.9%, and juror-4 declined after its evidence calls failed (hollow hot wallets, disclosed).
   - **#12** (`/cases/12`): all three jurors were correct, after **real x402 evidence payments** through Blocky402.
   - Both were paid by our builder-funded test payer `0.0.11759750`. They are **not** outside revenue.
-- **Bloxchain is back in and done on Sepolia (by 15:10 IST, ahead of the 16:00 timebox).** Commits 9f46fb3 and 12d10a9.
+- **Bloxchain is back in and done on Sepolia (by 14:52 IST, ahead of the 16:00 timebox).** Commits 9f46fb3 and 12d10a9.
   - Governed account [0xBf94…1C83](https://sepolia.etherscan.io/address/0xBf94c1E6637542A05659595282dbC835F4CE1C83).
   - **Allowed:** governed `setText(juror-a, status, retired)` ([tx](https://sepolia.etherscan.io/tx/0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a)).
   - **Rejected on-chain:** an attempt to repoint the nyaya.eth resolver ([tx](https://sepolia.etherscan.io/tx/0x580096803205cea7f47e04779995d8414121fa786fccdf49fa44c4cba5b9b320), `ResourceNotFound`) and an attempt to take nyaya.eth via the .eth registry ([tx](https://sepolia.etherscan.io/tx/0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d), `TargetNotWhitelisted`).

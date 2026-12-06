@@ -144,7 +144,7 @@ Source: research across 29 ETHGlobal events in 2024–2026 plus all 74 prize win
 - [ ] ERC-8004 identity (also earns Hedera extra points): look for an existing ERC-8004 identity registry deployment on Sepolia first. If there's none, deploy the reference registry and record its address. Register the Court and each active juror, and link them via ENSIP-25.
 - **Done when:** a juror retires and a new one appears under `nyaya.eth`, live on the frontend, with tx hashes in the evidence file.
 
-**P1-2 · Bloxchain guardrails on the fleet manager (2–3 h)** — cut 14:15 IST, **reinstated by Abinav 14:45 IST and DONE on Sepolia ~15:10 IST** (account 0xBf94…1C83; allowed + 2 rejected txs in TESTNET-EVIDENCE)
+**P1-2 · Bloxchain guardrails on the fleet manager (2–3 h)** — cut 14:15 IST, **reinstated by Abinav 14:45 IST and DONE on Sepolia ~14:52 IST** (account 0xBf94…1C83; allowed + 2 rejected txs in TESTNET-EVIDENCE)
 - [x] Deploy a Bloxchain governed Account on **Sepolia** using the official addresses and latest packages. Make it the holder of the fleet manager's authority over `nyaya.eth` subname management, via EAC roles granted to the governed account.
 - [x] Rules:
   - **Allowed:** create a juror subname, set juror `status` and strategy records.

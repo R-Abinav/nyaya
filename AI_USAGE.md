@@ -36,7 +36,7 @@ All of the following were written by Claude Code, reviewed by a separate reviewe
 - **LLM provider fallback chain** (`backend/src/services/llmService.js`): OpenRouter, then Groq, then Gemini, with provider and model attribution.
 - **Automatic case runner** (`backend/src/services/runner/*`, Prisma migration `0004_runner_case`).
 - **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/*` incl. `governance.js`, `backend/src/config/jurors.js`, `backend/scripts/fleet.js`, `backend/src/routes/fleetRoutes.js`).
-- **Bloxchain governed account scripts** (`packages/contracts/script/bloxchain/*`: config, deploy, policy, allowed and rejected action).
+- **Bloxchain governed account scripts** (`packages/contracts/script/bloxchain/*`: config, deploy, policy, allowed and rejected action). The agent ran them unattended on Sepolia on Dec 6 and generated the broadcaster, fleet-manager and recovery keys into the gitignored `backend/.env`. It also found and worked around the SDK's mis-encoded `ROLES` export. A fresh reviewer agent approved the fixes. One wrong test write (`status=active` on a retired juror) was caught by the agent and corrected on-chain; it is disclosed in the README.
 - **Autopilot docs:** `docs/DEMO-RUNBOOK.md`, `docs/e2e/*` (E2E reports written by a separate tester agent driving a real browser with Playwright).
 - **Legacy outcome-betting removal** (commit `58dcd9d`).
 - **Frontend revamp** (`frontend/src/**`): Home, Hire the Court, Court ledger, case timeline, shared kit components, formatting helpers, styles, Tailwind config.

@@ -678,7 +678,7 @@ Case 12: all three jurors were correct. juror-5 net +24,888,429 (+25.58%), juror
 
 After each settlement the runner relayed `casesJudged` / `cumulativeReturnBps` / `lastCaseId` to each juror's ENS text records on Sepolia. For example, case 12 juror-4 `cumulativeReturnBps` [`0x024c8172…1a80`](https://sepolia.etherscan.io/tx/0x024c8172a14c5f5c4585e862945e852b443f0cb520155d9d4e571ae341831a80) and case 11 juror-5 `casesJudged` [`0xbb89f83f…7fbb`](https://sepolia.etherscan.io/tx/0xbb89f83f34c61b97e5b04042a27a372db381f2cdfa4b0eec4064f9223ee07fbb). Each juror's full tx set is in the runner's DB row (`RunnerCase.steps.relay`).
 
-## P1-2 Bloxchain governed fleet manager (Sepolia, Dec 6 ~14:50–15:10 IST, new work)
+## P1-2 Bloxchain governed fleet manager (Sepolia, Dec 6 ~14:45–14:52 IST, new work)
 Packages: `@bloxchain/contracts@2.0.0` and `@bloxchain/sdk@2.0.2`. Official catalog `createx-v1.1.0`: BasicFactory `0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`, BasicAccount implementation `0xcD82b509a099B69e612eBC8c20bBe9f900b17402`. The full record is in `packages/contracts/deployments/bloxchain-sepolia.json`. Every hash in it was re-checked on public Sepolia before being written.
 | Step | Tx |
 |---|---|
@@ -697,3 +697,14 @@ Readiness check after the policy: both flows OPEN. The account holds 0 roles on 
 Disclosure: the first allowed test write ([`0x57502000…19e6`](https://sepolia.etherscan.io/tx/0x5750200e6a73d856760c7fcb13b2b30f4afa54d3be8a3d280b1999f5150319e6)) set juror-a's status to `"active"`, which came from a script default. juror-a is retired. It was corrected one block later by the governed write above. The script now has no default and refuses any status that differs from `backend/src/config/fleet.json`.
 
 SDK issue found: `@bloxchain/sdk@2.0.2` exports `ROLES.*` as hex-of-the-hex-string (66 bytes, e.g. `0x307834613230…`), and viem rejects that as bytes32. `BROADCASTER_ROLE` is recomputed as `keccak256("BROADCASTER_ROLE")` and asserted equal to `EngineBlox.BROADCASTER_ROLE`.
+
+## Case 13: the recording case (opened Dec 6 14:56 IST; commits close 17:56 IST, resolution 18:41 IST)
+Opened by the builder-funded test payer `0.0.11759750` (fee 1.3 HBAR, x402 tx `0.0.7162784@1796549172.255203216`), openCase [`0x27a72f91…dbf1`](https://hashscan.io/testnet/transaction/0x27a72f91ff7932706cb2cbdd92e8e3d1c2e180fb6456dad309ac7baebf2adbf1). Question: *Will anthropics/claude-code have at least 158330 GitHub stars at resolution time?* There were 158,273 stars at open. The backend ran with `COURT_COMMIT_WINDOW_SEC=10800` / `COURT_RESOLUTION_DELAY_SEC=2700` for this one case, so it settles while the video is recorded.
+Every juror paid for evidence over x402. Each line below is the case-tagged treasury withdrawal followed by the Blocky402 facilitator tx:
+| Juror | Calls | Decision |
+|---|---|---|
+| juror-6 | repo-stars [`0x1b81683b…c0df`](https://hashscan.io/testnet/transaction/0x1b81683b747654fa53ef2aa33c1b92566d8dd26518553ab34851ff10b8b9c0df) / `0.0.7162784@1796549224.512640461`, repo-activity [`0x38fe1fc7…5cae`](https://hashscan.io/testnet/transaction/0x38fe1fc7ce11ac65dfb62b7c8512780d56aa0199cbefdad2b1b094a81fe75cae) / `…549239.956786228`, news [`0x918f6cfe…72ba5`](https://hashscan.io/testnet/transaction/0x918f6cfe931f4327a2a85cc4bc96435f92514b7c61ea6bd2d6f88420b0572ba5) / `…549263.691141665` | committed [`0x1ebe1e2e…c7ed3`](https://hashscan.io/testnet/transaction/0x1ebe1e2ebcf99135857328b5bd674b783c50f5b0d842a7f75f60d9feefcc7ed3) (hidden until reveal) |
+| juror-5 | repo-stars [`0x8c873fef…ea98`](https://hashscan.io/testnet/transaction/0x8c873fefb3d4ea2331132570f6ec70481d0cdd982dffb91128bbe6a5ec87ea98), repo-activity [`0xf7a88ace…12ec`](https://hashscan.io/testnet/transaction/0xf7a88acea83b39ec299535c1f07f71ad611555547bbfa849888b55c2ebbe12ec) | declined to rule (below its confidence threshold); spend stays on the record |
+| juror-4 | repo-stars [`0xa22df467…9399`](https://hashscan.io/testnet/transaction/0xa22df467f70f67c68ea95715c14cc187bbf96904699c98b633afa3c9fc9b9399), repo-activity [`0x76a87112…f7439`](https://hashscan.io/testnet/transaction/0x76a87112d76042cb9ac97ae97199cf019d1acd08af0266a5584990dcdb4f7439), news [`0xfc64510f…c5f45`](https://hashscan.io/testnet/transaction/0xfc64510fb18b9a003ea3bf072577825f0ff96dfb0e7a0bdc2e628b6b820c5f45) | declined to rule |
+
+Pinata: `AGENT_PINATA_JWT` and `OPERATOR_PINATA_JWT` both passed a real upload at 15:05 IST (the test file was deleted afterwards). From this backend restart onward, juror trails and outcome evidence are pinned to IPFS (`store: 'ipfs'`) instead of HCS.
