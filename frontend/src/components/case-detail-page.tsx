@@ -1,8 +1,11 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useChainConfigQ, useCourtCase, useJurorList, useNow, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
+import { useChainConfigQ, useCourtCase, useFleetAudit, useJurorList, useNow, usePolled, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
+import { ApiError } from '../lib/api';
 import { bpsToPct, countdown, evidenceUrl, explorerUrl } from '../lib/format';
-import { CaseStatusPill, RulingWord } from './case-status';
+import type { Case, CaseEra, FleetAudit } from '../types';
+import { CaseStatusPill, PreEventChip, RulingWord, courtCaseStage, stalledText } from './case-status';
+import { EnsName } from './fleet';
 import {
   AccountLink,
   DefList,
@@ -67,9 +70,11 @@ function Step({ state, title, right, children, last = false }: { state: StepStat
 
 const ORDER = ['opened', 'investigating', 'committed', 'revealed', 'outcome', 'settled'] as const;
 
-function jurorName(j: { ensName?: string | null; address?: string; juror?: string }) {
+/** ENS name through EnsName (struck through + "not resolving" while nyaya.eth is expired), else the account.
+ *  link=false where the name already sits inside a link to the juror page (no nested anchors). */
+function jurorName(j: { ensName?: string | null; address?: string; juror?: string }, audit: FleetAudit | undefined, link = true) {
   const addr = j.address ?? j.juror ?? '';
-  return j.ensName ? <span className="font-mono text-num text-ink">{j.ensName}</span> : <AccountLink id={addr} />;
+  return j.ensName ? <EnsName name={j.ensName} audit={audit} link={link} className="text-num text-ink" /> : <AccountLink id={addr} />;
 }
 
 function Evidence({ cid }: { cid: string | undefined }) {
@@ -78,9 +83,20 @@ function Evidence({ cid }: { cid: string | undefined }) {
   return <ExtLink href={e.href} className="font-mono text-micro" title={cid}>{e.label}</ExtLink>;
 }
 
-function EvidenceCalls({ juror }: { juror: CaseJuror }) {
+function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: CaseEra | undefined; settlementRow: SettlementRow | undefined }) {
   if (juror.evidenceCalls.length === 0) {
-    return <p className="text-micro text-ink-3">{juror.declined ? '' : 'No paid evidence calls recorded.'}</p>;
+    if (juror.declined) return null;
+    if (era?.preEvent) {
+      // The ETHOnline build did not record per-call evidence; the on-chain spend is the resolver's tagged withdrawal.
+      const spend = settlementRow?.x402SpendTinybar;
+      return (
+        <p className="text-micro text-ink-3">
+          Evidence calls not recorded by the ETHOnline build
+          {spend && spend !== '0' ? <>; on-chain evidence withdrawal: <Hbar tinybar={spend} className="text-ink-2" /></> : spend === '0' ? '; on-chain evidence withdrawal: none' : '; no settlement row, so the on-chain evidence withdrawal is not shown here'}.
+        </p>
+      );
+    }
+    return <p className="text-micro text-ink-3">No paid evidence calls recorded.</p>;
   }
   return (
     <table className="mt-1 w-full border-collapse text-left">
@@ -102,7 +118,8 @@ function EvidenceCalls({ juror }: { juror: CaseJuror }) {
 
 // ─── Settlement table ───────────────────────────────────────────────────────
 
-function SettlementTable({ rows, cancelled }: { rows: SettlementRow[]; cancelled: boolean }) {
+function SettlementTable({ rows, cancelled, era, audit }: { rows: SettlementRow[]; cancelled: boolean; era: CaseEra | undefined; audit: FleetAudit | undefined }) {
+  const preEvent = era?.preEvent === true;
   const sum = (k: keyof SettlementRow) => rows.reduce((a, r) => a + BigInt(r[k] as string), 0n).toString();
   return (
     <div className="overflow-hidden rounded-md border border-line bg-surface">
@@ -116,7 +133,7 @@ function SettlementTable({ rows, cancelled }: { rows: SettlementRow[]; cancelled
             <th className={TH}>Juror</th>
             <th className={`${TH} text-center`}>Result</th>
             <th className={`${TH} text-right`}>Stake</th>
-            <th className={`${TH} text-right`}>x402 spend</th>
+            <th className={`${TH} text-right`}>{preEvent ? <span title={era?.note}>Evidence spend*</span> : 'x402 spend'}</th>
             <th className={`${TH} text-right`}>Reward</th>
             <th className={`${TH} text-right`}>Slashed</th>
             <th className={`${TH} text-right`}>Net / return</th>
@@ -130,7 +147,7 @@ function SettlementTable({ rows, cancelled }: { rows: SettlementRow[]; cancelled
             const refunded = r.result === 'cancelled' || cancelled;
             return (
               <tr key={r.juror} className={`transition-colors hover:bg-raised ${slashed ? 'shadow-[inset_2px_0_0_rgb(var(--slashed))]' : ''}`}>
-                <td className={TD}>{jurorName(r)}</td>
+                <td className={TD}>{jurorName(r, audit)}</td>
                 <td className={`${TD} text-center`}>
                   {slashed ? (
                     <StatusPill tone="slashed">Slashed{r.result === 'unrevealed' ? ' · no reveal' : ''}</StatusPill>
@@ -171,8 +188,13 @@ function SettlementTable({ rows, cancelled }: { rows: SettlementRow[]; cancelled
       </table>
       <p className="border-t border-line px-6 py-3 text-micro text-ink-3">
         Payout is stake-weighted parimutuel: correct jurors split the pool in proportion to stake; wrong or unrevealed jurors lose their stake.
-        Return = net over capital (stake plus x402 spend).
+        Return = net over capital (stake plus {preEvent ? 'evidence' : 'x402'} spend).
       </p>
+      {preEvent && (
+        <p className="border-t border-line px-6 py-3 text-micro text-ink-3">
+          <span className="text-ink-2">* {era?.label ?? 'Pre-event case'}.</span> {era?.note ?? 'Opened before the Agentic Markets build.'}
+        </p>
+      )}
     </div>
   );
 }
@@ -210,6 +232,8 @@ export function CaseDetailPage() {
       </Link>
       {q.loading && !q.data ? (
         <CaseSkeleton slow={q.slow} />
+      ) : !q.data && q.error instanceof ApiError && q.error.status === 404 ? (
+        <CaseNotFound id={id} code={q.error.code} />
       ) : !q.data ? (
         <ErrorState error={q.error} what={`case #${id}`} onRetry={q.reload} />
       ) : (
@@ -222,8 +246,38 @@ export function CaseDetailPage() {
   );
 }
 
+/** A 404 from /court/cases/:id: say plainly the id is not on the resolver, with the live case count. No retry:
+ *  retrying a case id that does not exist cannot help. */
+function CaseNotFound({ id, code }: { id: string; code: string }) {
+  const list = usePolled<Case[]>('/cases');
+  const n = list.data?.length;
+  return (
+    <div role="alert" className="rounded-md border border-line bg-surface px-6 py-5">
+      <p className="font-serif text-h3 text-ink">
+        Case #{id} doesn't exist on NyayaResolver{n !== undefined ? ` (${n} case${n === 1 ? '' : 's'} so far)` : ''}
+      </p>
+      <p className="mt-1 text-body text-ink-2">
+        {n !== undefined ? (
+          <>{n > 0 ? `Case ids run from #1 to #${n}. ` : 'No case has been opened yet. '}<Link to="/cases" className="link-ext">See every case</Link>.</>
+        ) : list.error ? (
+          <>The case count couldn't be read either. <Link to="/cases" className="link-ext">See every case</Link>.</>
+        ) : (
+          'Reading the case count from NyayaResolver…'
+        )}
+      </p>
+      <p className="mt-3 font-mono text-micro text-ink-3">API answered 404 {code}</p>
+    </div>
+  );
+}
+
 function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
   const [raw, setRaw] = useState(false);
+  const audit = useFleetAudit().data;
+  const stage = courtCaseStage(c, now);
+  const stalled = stage === 'stalled';
+  const preEvent = c.era?.preEvent === true;
+  const settlementRowFor = (addr: string) => c.settlement?.find(r => r.juror.toLowerCase() === addr.toLowerCase());
+  const settledSpend = (c.settlement ?? []).reduce((a, r) => a + BigInt(r.x402SpendTinybar || '0'), 0n);
   const jurorsQ = useJurorList();
   const resolverAddr = useChainConfigQ().data?.contracts.NyayaResolver ?? null;
   const cancelled = c.status === 'cancelled';
@@ -265,8 +319,17 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
           <h2 className={`max-w-[48ch] font-serif text-h2 ${questionMissing ? 'text-ink-2' : 'text-ink'} ${cancelled ? 'text-ink-2' : ''}`}>
             {c.question ?? `Case #${c.caseId}`}
           </h2>
-          <CaseStatusPill status={c.status} />
+          <div className="flex shrink-0 items-center gap-2">
+            <PreEventChip era={c.era} />
+            <CaseStatusPill status={stalled ? 'stalled' : stage === 'awaiting_settlement' ? 'awaiting_settlement' : c.status} />
+          </div>
         </div>
+        {stalled && (
+          <p role="status" className="mt-3 flex items-start gap-2 rounded border border-pending/50 bg-pending/[0.06] px-3 py-2 text-micro text-pending">
+            <span aria-hidden>◌</span>
+            <span>Stalled. {stalledText(c.schedule.resolutionTime, c.era, now)}</span>
+          </p>
+        )}
         {questionMissing && (
           <p className="mt-2 text-micro text-ink-3">The CaseOpened event for this case was not found in the scanned event window, so its question text is not shown. Its on-chain state below is live.</p>
         )}
@@ -310,8 +373,19 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
             <Step
               state={stepState(1)}
               title="Jurors investigate"
-              right={investigators.length > 0 ? <span>x402 spend <Hbar tinybar={totalSpend} /></span> : undefined}
+              right={
+                investigators.length > 0 ? (
+                  <span>x402 spend <Hbar tinybar={totalSpend} /></span>
+                ) : preEvent && c.settlement?.length ? (
+                  <span title={c.era?.note}>on-chain evidence withdrawals <Hbar tinybar={settledSpend} /></span>
+                ) : undefined
+              }
             >
+              {preEvent && c.era?.note && (
+                <p className="mb-3 rounded border border-line bg-canvas px-3 py-2 text-micro text-ink-3">
+                  <span className="text-ink-2">{c.era.label}.</span> {c.era.note}
+                </p>
+              )}
               {c.jurors.length === 0 ? (
                 <p className="text-micro text-ink-3">
                   {commitMs > 0 ? `No juror has bought evidence yet. Commit window closes in ${countdown(commitMs)}.` : 'No juror activity was recorded for this case.'}
@@ -321,11 +395,11 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   {c.jurors.map(j => (
                     <div key={j.address} className="rounded border border-line px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j)}</Link> : jurorName(j)}
+                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j, audit, false)}</Link> : jurorName(j, audit)}
                         {j.llm && <span className="text-micro text-ink-3">decided with <span className="font-mono text-ink-2">{j.llm.model}</span> via {j.llm.provider}</span>}
                       </div>
                       {j.declined && <p className="mt-1 text-micro text-pending">◌ declined to rule: {j.declined.reason}</p>}
-                      <EvidenceCalls juror={j} />
+                      <EvidenceCalls juror={j} era={c.era} settlementRow={settlementRowFor(j.address)} />
                     </div>
                   ))}
                 </div>
@@ -343,7 +417,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                 <ul className="flex flex-col gap-1.5">
                   {committed.map(j => (
                     <li key={j.address} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-6">
-                      {jurorName(j)}
+                      {jurorName(j, audit)}
                       <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
                       <span className="font-mono text-micro text-pending">{j.revealed ? 'revealed below' : '◐ hidden until reveal'}</span>
                       <TxLink hash={j.commitTx} label="commit tx" />
@@ -355,13 +429,13 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
 
             <Step state={stepState(3)} title="Revealed" right={revealed.length > 0 ? <span>{revealed.length} of {committed.length} revealed</span> : undefined}>
               {revealed.length === 0 ? (
-                <p className="text-micro text-ink-3">{committed.length > 0 ? 'Waiting for committed jurors to reveal.' : 'Nothing to reveal yet.'}</p>
+                <p className="text-micro text-ink-3">{committed.length > 0 ? (resolveMs <= 0 ? `The reveal window closed at the resolution time; none of the ${committed.length} committed juror${committed.length === 1 ? '' : 's'} revealed.` : 'Waiting for committed jurors to reveal.') : resolveMs <= 0 ? 'No commitments, so nothing was revealed.' : 'Nothing to reveal yet.'}</p>
               ) : (
                 <ul className="flex flex-col divide-y divide-line">
                   {revealed.map(j => (
                     <li key={j.address} className="py-2 first:pt-0">
                       <div className="grid grid-cols-[1fr_64px_96px_120px_auto] items-center gap-4">
-                        {jurorName(j)}
+                        {jurorName(j, audit)}
                         <RulingWord ruling={j.ruling} />
                         <span className="text-micro text-ink-3">conf <span className="font-mono text-ink-2">{j.confidenceBps !== undefined ? bpsToPct(j.confidenceBps) : '—'}</span></span>
                         <span className="text-right text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
@@ -408,7 +482,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                 <p className="text-micro text-pending">Outcome not available. {outcomeMissingText}</p>
               ) : (
                 <p className="text-micro text-ink-3">
-                  {cancelled ? 'No outcome was reported.' : resolveMs > 0 ? `Resolution time in ${countdown(resolveMs)}. The operator then runs the public resolution script and submits its answer.` : 'Waiting for the operator to submit the public resolution script\'s answer.'}
+                  {cancelled ? 'No outcome was reported.' : stalled ? <span className="text-pending">{stalledText(c.schedule.resolutionTime, c.era, now)}</span> : resolveMs > 0 ? `Resolution time in ${countdown(resolveMs)}. The operator then runs the public resolution script and submits its answer.` : 'Waiting for the operator to submit the public resolution script\'s answer.'}
                 </p>
               )}
             </Step>
@@ -459,6 +533,11 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                 <p className="mt-2 text-micro text-ink-3">{outcomeMissingText}</p>
                 {resolverAddr && <p className="mt-2 text-micro"><ExtLink href={explorerUrl('contract', resolverAddr)}>NyayaResolver events on HashScan</ExtLink></p>}
               </>
+            ) : stalled ? (
+              <>
+                <p className="mt-2"><CaseStatusPill status="stalled" /></p>
+                <p className="mt-2 text-micro text-ink-3">{stalledText(c.schedule.resolutionTime, c.era, now)}</p>
+              </>
             ) : (
               <>
                 <p className="mt-2"><StatusPill tone="pending">Pending</StatusPill></p>
@@ -478,7 +557,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   const pid = jurorPageId(j.address);
                   return (
                     <li key={j.address} className="flex items-center justify-between gap-3 px-6 py-3">
-                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j)}</Link> : jurorName(j)}
+                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false)}</Link> : jurorName(j, audit)}
                       {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
                     </li>
                   );
@@ -501,7 +580,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
         </aside>
       </div>
 
-      {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} />}
+      {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} era={c.era} audit={audit} />}
       {c.status === 'settled' && !c.settlement && (
         <div className="rounded-md border border-line bg-surface px-6 py-5">
           <p className="font-serif text-h3 text-ink">Settled, but the per-juror rows are not in the scanned window</p>

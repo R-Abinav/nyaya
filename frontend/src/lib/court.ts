@@ -6,7 +6,7 @@ import { BaseError, ContractFunctionRevertedError, decodeEventLog } from 'viem';
 import { ApiError, request } from './api';
 import { NYAYA_RESOLVER_ABI } from './abi';
 import { HEDERA_CHAIN_ID } from './chains';
-import type { ActivityEvent, Case, ChainConfig, FleetAudit, FleetResponse, JurorMarket } from '../types';
+import type { ActivityEvent, Case, CaseEra, ChainConfig, FleetAudit, FleetResponse, JurorMarket } from '../types';
 
 export type CourtCaseStatus = 'opened' | 'investigating' | 'committed' | 'revealed' | 'outcome' | 'settled' | 'cancelled';
 export type PricingMode = 'normal' | 'raised' | 'closed';
@@ -102,6 +102,7 @@ export interface CourtCaseDetail {
   settlement?: SettlementRow[];
   cancelTx?: string;
   hcs: { verdictTopic: string | null; ledgerTopic: string | null };
+  era?: CaseEra;
 }
 
 export type CostKind = 'bounty' | 'evidence' | 'inference' | 'gas';
@@ -165,7 +166,16 @@ export interface LedgerResponse {
 export interface HealthResponse {
   ok: boolean;
   court: { accountId: string; evmAddress: string; balanceTinybar: string } | { error: string; missing?: string[] };
-  runner: { running?: boolean; lastScanBlock?: string | null; lastTickAt?: string | null; activeCases?: number; error?: string };
+  runner: {
+    running?: boolean;
+    lastScanBlock?: string | null;
+    lastTickAt?: string | null;
+    activeCases?: number;
+    error?: string;
+    lastError?: string | null;
+    jurorTasksRunning?: number;
+    casesInFlight?: Array<{ caseId: string; caseType?: string; status?: string; lastError?: string | null }>;
+  };
   topics: { ledger: string | null; verdicts: string | null };
   llm?: Array<{ provider: string; model: string; configured: boolean; dropped: unknown }>;
 }

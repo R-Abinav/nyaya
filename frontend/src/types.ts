@@ -2,6 +2,16 @@
 
 export type CaseStatus = 'upcoming' | 'active' | 'resolved';
 
+/** Which build opened a case, from the backend (GET /cases, /cases/:id, /court/cases/:id). preEvent true =
+ *  opened before the Agentic Markets event start block (ETHOnline prior work); null = could not be told. */
+export interface CaseEra {
+  preEvent: boolean | null;
+  label: string;
+  note?: string;
+  openBlock: number | null;
+  eventStartBlock: number | null;
+}
+
 /** Real, on-chain-sourced per-juror participation in a case — commit/reveal tx hashes and ruling, from
  *  GET /cases/:id. A juror who never committed on this case simply isn't in this array. */
 export interface CaseJurorParticipation {
@@ -26,6 +36,7 @@ export interface Case {
   jurors?: CaseJurorParticipation[];
   submitOutcomeTx?: string | null;
   settleTx?: string | null;
+  era?: CaseEra;
 }
 
 export interface JurorInfo {

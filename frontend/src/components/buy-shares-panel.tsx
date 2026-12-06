@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { JurorMarket, ChainConfig } from '../types';
-import { useBuyShares } from '../lib/hooks';
+import { parseUnits } from 'viem';
+import { useBuyShares, useSellShares, useShareBalance } from '../lib/hooks';
+import { HEDERA_CHAIN_ID } from '../lib/chains';
+import { explorerUrl } from '../lib/format';
+import { ExtLink } from './kit';
 import { useWallet } from '../lib/wallet';
 import { Button, Input } from './ui';
 import { TxHashLink } from './tx-hash-link';
@@ -29,11 +33,26 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
     return <p className="text-sm text-muted-fg">No share token registered for this juror yet.</p>;
   }
 
+  const venue = (
+    <p className="text-xs text-muted-fg">
+      Trades settle on Hedera testnet (chain {HEDERA_CHAIN_ID}) through{' '}
+      {marketAddress ? <ExtLink href={explorerUrl('contract', marketAddress)} className="font-mono">JurorShareMarket</ExtLink> : 'JurorShareMarket'}.
+    </p>
+  );
+
   if (!isConnected) {
     return (
-      <Button onClick={() => void connect()} className="w-full">
-        Connect wallet to buy shares
-      </Button>
+      <div className="flex flex-col gap-3">
+        <Button onClick={() => void connect()} className="w-full">
+          Connect wallet to trade shares
+        </Button>
+        {venue}
+        <p className="text-xs text-muted-fg">
+          Buying: you pay the trade value plus a 2% fee; 70% of the trade value funds the juror's treasury and 30% its redemption reserve.
+          Selling: connect a wallet that holds this juror's shares and sell them back to the market at the current price, minus 2%, paid from
+          this juror's redemption reserve. A sale the reserve can't cover reverts in full.
+        </p>
+      </div>
     );
   }
 
@@ -53,6 +72,7 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
 
   return (
     <div className="flex flex-col gap-3">
+      {venue}
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <Input
           type="number"
@@ -118,6 +138,66 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
           </motion.div>
         )}
       </AnimatePresence>
+
+      <SellShares juror={juror} marketAddress={marketAddress} priceHbar={priceHbar} />
+    </div>
+  );
+}
+
+/** Sell back to JurorShareMarket.sell(juror, shares). Balance is the wallet's live balanceOf on the ATS token. */
+function SellShares({ juror, marketAddress, priceHbar }: { juror: JurorMarket; marketAddress: string | undefined; priceHbar: number | null }) {
+  const decimals = juror.sharePrice.decimals;
+  const balance = useShareBalance(juror.sharePrice.tokenAddress);
+  const { sell, phase, error, hash, reset } = useSellShares(marketAddress);
+  const [amount, setAmount] = useState('');
+  const raw = balance.data as bigint | undefined;
+  const held = raw !== undefined && decimals !== null ? Number(raw) / 10 ** decimals : undefined;
+  let sharesRaw: bigint | null = null;
+  try {
+    sharesRaw = decimals !== null && Number(amount) > 0 ? parseUnits(amount, decimals) : null;
+  } catch {
+    sharesRaw = null;
+  }
+  const tooMany = sharesRaw !== null && raw !== undefined && sharesRaw > raw;
+  const proceeds = priceHbar !== null && Number(amount) > 0 ? Number(amount) * priceHbar * 0.98 : null;
+  const isBusy = phase === 'awaiting_signature' || phase === 'pending';
+
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t border-line pt-4">
+      <p className="text-[10px] uppercase tracking-widest text-muted-fg">Sell shares</p>
+      <p className="text-xs text-muted-fg">
+        You hold{' '}
+        {balance.isLoading ? '…' : balance.error ? <span className="text-incorrect">balance unreadable: {balance.error.message.split('\n')[0]}</span> : held !== undefined ? <span className="font-mono text-ink">{held}</span> : '—'}{' '}
+        shares (balanceOf on the juror's ATS token).
+      </p>
+      {held !== undefined && held > 0 && (
+        <>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <Input type="number" min="0" step={decimals ? 1 / 10 ** decimals : 1} value={amount} onChange={e => setAmount(e.target.value)} disabled={isBusy} aria-label="Shares to sell" placeholder="shares" />
+            <button type="button" className="px-2 text-xs text-muted-fg underline decoration-dotted hover:text-ink" onClick={() => setAmount(String(held))} disabled={isBusy}>max</button>
+          </div>
+          {proceeds !== null && (
+            <p className="text-xs text-muted-fg">≈ {proceeds.toFixed(4)} HBAR after the 2% fee, at {priceHbar?.toFixed(4)} HBAR/share, paid from this juror's redemption reserve</p>
+          )}
+          {tooMany && <p className="text-xs text-incorrect">More than you hold.</p>}
+          <Button onClick={() => sharesRaw && void sell(juror.address, sharesRaw)} disabled={isBusy || !sharesRaw || tooMany} className="w-full">
+            {phase === 'awaiting_signature' ? 'Confirm in wallet…' : phase === 'pending' ? 'Confirming on-chain…' : 'Sell shares'}
+          </Button>
+        </>
+      )}
+      {phase === 'pending' && hash && <p className="text-xs text-pending">Waiting for confirmation — <TxHashLink hash={hash} /></p>}
+      {phase === 'success' && hash && (
+        <p className="text-xs text-correct">
+          Sold — <TxHashLink hash={hash} />
+          <button className="ml-2 underline" onClick={() => { reset(); setAmount(''); void balance.refetch(); }}>Done</button>
+        </p>
+      )}
+      {(phase === 'error' || phase === 'reverted') && error && (
+        <p className="text-xs text-incorrect">
+          {error}
+          <button className="ml-2 underline" onClick={reset}>Dismiss</button>
+        </p>
+      )}
     </div>
   );
 }

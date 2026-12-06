@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
-import { isCourtCost, useActivityFeed, useJurorList, useNow, usePolled, type LedgerResponse, type Polled } from '../lib/court';
+import { isCourtCost, useActivityFeed, useFleetAudit, useJurorList, useNow, usePolled, type LedgerResponse, type Polled } from '../lib/court';
 import type { Case } from '../types';
 import { toMillis } from '../lib/format';
 import { Ago, AccountLink, ErrorState, Hbar, LiveDot, Panel, Skeleton, SlowNotice, TopicLink, TxLink, describeError } from './kit';
+import { STAGE_TEXT, chainCaseStage, stalledText } from './case-status';
+import { EnsName } from './fleet';
 
 const VERB: Record<string, string> = {
   CaseOpened: 'opened the case',
@@ -16,12 +18,10 @@ type Row =
   | { kind: 'chain'; key: string; at: number; caseId: string | null; actor: string | null; verb: string; txHash: string }
   | { kind: 'ledger'; key: string; at: number; caseId: string | null; entry: LedgerResponse['entries'][number]; topicId: string };
 
-/** Where an unsettled on-chain case stands, from its own schedule (GET /cases reads the resolver struct). */
-function docketState(c: Case, now: number): { label: string; tone: string } {
-  if (now < new Date(c.startsAt).getTime()) return { label: 'commit window open', tone: 'text-ink-2' };
-  if (now < new Date(c.resolvesAt).getTime()) return { label: 'reveal window, awaiting resolution time', tone: 'text-ink-2' };
-  if (c.outcome !== 0) return { label: 'outcome reported by operator, awaiting settlement', tone: 'text-pending' };
-  return { label: 'stalled: past resolution time, awaiting outcome and settlement', tone: 'text-pending' };
+/** Where an unsettled on-chain case stands: the shared stage rule (chainCaseStage) used by every page. */
+function docketState(c: Case, now: number): { label: string; tone: string; title?: string } {
+  const st = chainCaseStage(c, now);
+  return { label: STAGE_TEXT[st], tone: st === 'stalled' || st === 'awaiting_settlement' ? 'text-pending' : 'text-ink-2', title: st === 'stalled' ? stalledText(c.resolvesAt, c.era, now) : undefined };
 }
 
 /** Cases still open on NyayaResolver, so the panel never claims an empty docket while cases are unsettled. */
@@ -36,7 +36,7 @@ function OpenDocket({ cases, now }: { cases: Case[]; now: number }) {
             <li key={c.id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-4 text-micro">
               <Link to={`/cases/${c.id}`} className="font-mono text-ink hover:text-accent">#{c.id}</Link>
               <span className="truncate text-ink-2" title={c.title}>{c.title}</span>
-              <span className={`font-mono ${st.tone}`}>{st.label}</span>
+              <span className={`font-mono ${st.tone}`} title={st.title}>{st.label}</span>
             </li>
           );
         })}
@@ -49,6 +49,7 @@ function OpenDocket({ cases, now }: { cases: Case[]; now: number }) {
 export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { ledger?: Polled<LedgerResponse>; limit?: number; cases?: Polled<Case[]> }) {
   const feed = useActivityFeed(limit);
   const jurors = useJurorList();
+  const audit = useFleetAudit();
   const ownCases = usePolled<Case[]>(casesProp ? null : '/cases', 30_000);
   const cases = casesProp ?? ownCases;
   const now = useNow(5000);
@@ -121,13 +122,13 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
                 <p className="mt-0.5 truncate text-ui font-normal text-ink-2">
                   {r.kind === 'chain' ? (
                     <>
-                      {r.actor ? <span className="font-mono text-num text-ink">{nameOf(r.actor) ?? <AccountLink id={r.actor} />}</span> : <span className="text-ink">Resolver</span>}{' '}
+                      {r.actor ? <span className="font-mono text-num text-ink">{nameOf(r.actor) ? <EnsName name={nameOf(r.actor)} audit={audit.data} /> : <AccountLink id={r.actor} />}</span> : <span className="text-ink">Resolver</span>}{' '}
                       {r.verb}
                     </>
                   ) : (
                     r.entry.type === 'cost' && !isCourtCost(r.entry) ? (
                       <>
-                        <span className="font-mono text-num text-ink">{r.entry.juror ? nameOf(r.entry.juror) ?? <AccountLink id={r.entry.juror} /> : r.entry.payer ? <AccountLink id={r.entry.payer} /> : 'A juror (wallet not recorded)'}</span>{' '}
+                        <span className="font-mono text-num text-ink">{r.entry.juror ? (nameOf(r.entry.juror) ? <EnsName name={nameOf(r.entry.juror)} audit={audit.data} /> : <AccountLink id={r.entry.juror} />) : r.entry.payer ? <AccountLink id={r.entry.payer} /> : 'A juror (wallet not recorded)'}</span>{' '}
                         paid {r.entry.kind}{r.entry.tool ? <span className="font-mono text-ink-3"> {r.entry.tool}</span> : null} <Hbar tinybar={r.entry.amountTinybar} /> <span className="text-ink-3">from its own wallet, not Court cost</span>
                       </>
                     ) : (

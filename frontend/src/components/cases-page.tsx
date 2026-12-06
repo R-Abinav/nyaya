@@ -3,14 +3,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useChainCases, useChainConfigQ, useCourtCases, useNow, type CourtCaseSummary } from '../lib/court';
 import { countdown, explorerUrl } from '../lib/format';
 import type { Case } from '../types';
-import { CaseStatusPill, RULING_FROM_ENUM, RulingWord } from './case-status';
+import { CaseStatusPill, PreEventChip, RULING_FROM_ENUM, RulingWord, chainCaseStage, daysPast, stalledText } from './case-status';
 import { AccountLink, ErrorState, ExtLink, Hbar, PageTitle, SkeletonRows, SlowNotice, TD, TH, TxLink, Utc, describeError } from './kit';
 
-type Filter = 'all' | 'open' | 'resolved' | 'cancelled';
+type Filter = 'all' | 'open' | 'stalled' | 'resolved' | 'cancelled';
+const FILTER_LABEL: Record<Filter, string> = { all: 'All', open: 'In progress', stalled: 'Stalled', resolved: 'Resolved', cancelled: 'Cancelled' };
 
-function bucket(c: Case): Exclude<Filter, 'all'> {
-  if (c.status !== 'resolved') return 'open';
-  return c.outcome === 0 ? 'cancelled' : 'resolved';
+/** Same stage rule as home and the case page (chainCaseStage). */
+function bucket(c: Case, now: number): Exclude<Filter, 'all'> {
+  const st = chainCaseStage(c, now);
+  if (st === 'settled') return 'resolved';
+  if (st === 'cancelled') return 'cancelled';
+  if (st === 'stalled') return 'stalled';
+  return 'open';
 }
 
 function QuestionCell({ c }: { c: Case }) {
@@ -18,7 +23,12 @@ function QuestionCell({ c }: { c: Case }) {
   if (missing) {
     return <span className="text-ink-3">Question not found in the scanned event window</span>;
   }
-  return <span className="line-clamp-2 font-serif text-[16px] leading-6 text-ink">{c.title.replace(/ \[params:\{.*\}\]$/, '')}</span>;
+  return (
+    <span className="flex items-start gap-2">
+      <span className="line-clamp-2 font-serif text-[16px] leading-6 text-ink">{c.title.replace(/ \[params:\{.*\}\]$/, '')}</span>
+      <PreEventChip era={c.era} className="mt-0.5" />
+    </span>
+  );
 }
 
 export function CasesPage() {
@@ -34,9 +44,9 @@ export function CasesPage() {
   const unopened = (court.data?.cases ?? []).filter(c => !c.caseId);
 
   const all = [...(chain.data ?? [])].sort((a, b) => Number(b.id) - Number(a.id));
-  const counts = { all: all.length, open: 0, resolved: 0, cancelled: 0 };
-  for (const c of all) counts[bucket(c)]++;
-  const rows = filter === 'all' ? all : all.filter(c => bucket(c) === filter);
+  const counts: Record<Filter, number> = { all: all.length, open: 0, stalled: 0, resolved: 0, cancelled: 0 };
+  for (const c of all) counts[bucket(c, now)]++;
+  const rows = filter === 'all' ? all : all.filter(c => bucket(c, now) === filter);
   const resolver = config.data?.contracts.NyayaResolver;
 
   return (
@@ -73,7 +83,7 @@ export function CasesPage() {
       )}
 
       <div className="mb-3 flex items-center gap-1" role="tablist" aria-label="Filter cases">
-        {(['all', 'open', 'resolved', 'cancelled'] as Filter[]).map(f => (
+        {(['all', 'open', 'stalled', 'resolved', 'cancelled'] as Filter[]).map(f => (
           <button
             key={f}
             role="tab"
@@ -81,7 +91,7 @@ export function CasesPage() {
             onClick={() => setFilter(f)}
             className={`h-8 rounded px-3 text-ui transition-colors ${filter === f ? 'bg-raised text-ink' : 'text-ink-3 hover:text-ink'}`}
           >
-            {f === 'all' ? 'All' : f === 'open' ? 'In progress' : f === 'resolved' ? 'Resolved' : 'Cancelled'}
+            {FILTER_LABEL[f]}
             {chain.data && <span className="ml-2 font-mono text-micro text-ink-3">{counts[f]}</span>}
           </button>
         ))}
@@ -120,7 +130,8 @@ export function CasesPage() {
               ) : (
                 rows.map(c => {
                   const cc = courtById.get(c.id);
-                  const b = bucket(c);
+                  const b = bucket(c, now);
+                  const stage = chainCaseStage(c, now);
                   const commitMs = new Date(c.startsAt).getTime() - now;
                   return (
                     <tr
@@ -138,6 +149,10 @@ export function CasesPage() {
                           <span className="inline-flex items-center gap-2"><CaseStatusPill status="settled" /><RulingWord ruling={RULING_FROM_ENUM[c.outcome]} className="text-micro" /></span>
                         ) : b === 'cancelled' ? (
                           <CaseStatusPill status="cancelled" />
+                        ) : b === 'stalled' ? (
+                          <span title={stalledText(c.resolvesAt, c.era, now)}><CaseStatusPill status="stalled" /></span>
+                        ) : stage === 'awaiting_settlement' ? (
+                          <CaseStatusPill status="awaiting_settlement" />
                         ) : (
                           <CaseStatusPill status={cc?.status && cc.status !== 'opened' ? cc.status : c.status} />
                         )}
@@ -157,7 +172,10 @@ export function CasesPage() {
                         {b === 'open' && commitMs > 0 ? (
                           <span className="font-mono text-pending">commit closes in {countdown(commitMs)}</span>
                         ) : (
-                          <Utc value={c.resolvesAt} className="text-ink-2" />
+                          <span className="flex flex-col gap-0.5">
+                            <Utc value={c.resolvesAt} className="text-ink-2" />
+                            {b === 'stalled' && <span className="text-pending" title={stalledText(c.resolvesAt, c.era, now)}>{daysPast(c.resolvesAt, now)}d past, no outcome submitted</span>}
+                          </span>
                         )}
                       </td>
                     </tr>

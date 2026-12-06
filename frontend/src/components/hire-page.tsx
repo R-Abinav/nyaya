@@ -58,6 +58,7 @@ function PricingStrip() {
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-line bg-surface px-5 py-3 text-micro">
       <span className="flex items-center gap-2">
         <Label>Pricing</Label>
+        <span className="font-mono text-ink-3" title="Pricing is read from the Court ledger endpoint">GET /court/ledger</span>
         {ledger.loading && !ledger.data ? (
           <Skeleton className="h-4 w-48" />
         ) : pricing && !('error' in pricing) ? (
@@ -71,13 +72,18 @@ function PricingStrip() {
           <span className="text-slashed">
             unavailable:{' '}
             <span className="font-mono">
-              {pricing && 'error' in pricing ? pricing.error : ledger.error ? `${describeError(ledger.error).title.toLowerCase()}, ${describeError(ledger.error).detail}` : 'no data'}
+              {pricing && 'error' in pricing
+                ? pricing.error
+                : ledger.error
+                  ? `the ledger endpoint answered ${describeError(ledger.error).code ?? 'an error'}${describeError(ledger.error).detail ? ` (${describeError(ledger.error).detail})` : ''}`
+                  : 'no data'}
             </span>
           </span>
         )}
       </span>
       <span className="flex items-center gap-2">
         <Label>Court balance</Label>
+        <span className="font-mono text-ink-3" title="Court account state is read from the health endpoint">GET /health</span>
         {health.loading && !health.data ? (
           <Skeleton className="h-4 w-28" />
         ) : court && 'balanceTinybar' in court ? (
@@ -212,7 +218,7 @@ function QuoteResult({ state, now, slow }: { state: QuoteState; now: number; slo
         </div>
       );
     case 'error':
-      return <ErrorState error={state.error} what="a quote" />;
+      return <ErrorState error={state.error} what="a quote" verify={<>Source: <span className="font-mono">POST /court/quote</span>. The pricing strip above reads <span className="font-mono">GET /court/ledger</span> and <span className="font-mono">GET /health</span>, so its errors can differ.</>} />;
   }
 }
 
@@ -336,22 +342,33 @@ function AgentPanel({ quote, question }: { quote: QuoteResponse | undefined; que
   const base = absoluteApiBase(apiRoot);
   const court = health.data?.court;
   const payTo = court && 'accountId' in court ? court.accountId : null;
-  const q = (question.trim() || '$QUESTION').replace(/'/g, "'\\''").replace(/"/g, '\\"');
+  const asked = question.trim();
+  const q = asked.replace(/'/g, "'\\''").replace(/"/g, '\\"');
   // Step 1 stores the quote id in a shell variable; step 2 sends it inside double quotes so $QUOTE_ID expands.
   // With a live quote on screen, step 1 is just that id (the request has already been made).
   const step1 = quote
     ? `# 1. Quote (free): already fetched above
 QUOTE_ID='${quote.quoteId}'`
-    : `# 1. Quote (free); needs jq to pull out the quote id
+    : asked
+      ? `# 1. Quote (free); needs jq to pull out the quote id
 QUOTE_ID=$(curl -s -X POST ${base}/court/quote \\
   -H 'Content-Type: application/json' \\
   -d '{"question": "${q}"}' | jq -r .quoteId)
+echo "$QUOTE_ID"`
+      : `# 1. Quote (free); needs jq to pull out the quote id.
+#    Type your question in the box on the left and this line fills in, e.g.
+#    -d '{"question": "Will torvalds/linux have at least 250000 stars by <date>?"}'
+QUOTE_ID=$(curl -s -X POST ${base}/court/quote \\
+  -H 'Content-Type: application/json' \\
+  -d '{"question": "<your question here>"}' | jq -r .quoteId)
 echo "$QUOTE_ID"`;
 
   const curl = `${step1}
 
 # 2. Resolve. Without payment this answers 402 with the
 #    x402 requirements (Hedera testnet, payTo = the Court).
+#    Stops here if step 1 returned no quote id (rejected or unconfigured).
+[ -n "$QUOTE_ID" ] && [ "$QUOTE_ID" != "null" ] || exit 1
 curl -i -X POST ${base}/court/resolve \\
   -H 'Content-Type: application/json' \\
   -d "{\\"quoteId\\": \\"$QUOTE_ID\\"}"`;

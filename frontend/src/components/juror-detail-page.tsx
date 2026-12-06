@@ -6,7 +6,8 @@ import { BuySharesPanel } from './buy-shares-panel';
 import { TickingPrice } from './ticking-price';
 import { JurorPipeline } from './agent-pipeline';
 import { ErrorState, Spinner, EmptyState } from './ui';
-import { useFleet, useFleetAudit } from '../lib/court';
+import { useChainCases, useFleet, useFleetAudit, type Polled } from '../lib/court';
+import type { Case } from '../types';
 import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
 
 function BackToJurors() {
@@ -17,6 +18,39 @@ function BackToJurors() {
       </svg>
       All jurors
     </Link>
+  );
+}
+
+/** Which of this juror's cases the backend marks as pre-event (ETHOnline prior work), from GET /cases era.
+ *  Case ids come from the juror's own on-chain history and graded-case list; nothing is listed by hand. */
+function PreEventDisclosure({ caseIds, cases }: { caseIds: string[]; cases: Polled<Case[]> }) {
+  if (caseIds.length === 0) return null;
+  if (!cases.data) {
+    return cases.error ? (
+      <p className="text-micro text-slashed">Couldn't read case eras from GET /cases, so whether this track record includes pre-event cases is unknown.</p>
+    ) : null;
+  }
+  const byId = new Map(cases.data.map(c => [c.id, c]));
+  const pre = caseIds.map(id => byId.get(id)).filter((c): c is Case => !!c && c.era?.preEvent === true);
+  const unknown = caseIds.filter(id => byId.get(id)?.era?.preEvent == null).length;
+  if (pre.length === 0 && unknown === 0) return null;
+  const note = pre.find(c => c.era?.note)?.era?.note;
+  return (
+    <details className="rounded border border-line px-3 py-2 text-micro text-ink-3">
+      <summary className="cursor-pointer text-ink-2">
+        Track record includes {pre.length} pre-event (ETHOnline) case{pre.length === 1 ? '' : 's'}, of {caseIds.length} on record
+        {unknown > 0 ? `; era unknown for ${unknown}` : ''}
+      </summary>
+      <ul className="mt-2 flex flex-col gap-1">
+        {pre.map(c => (
+          <li key={c.id} className="flex gap-2">
+            <Link to={`/cases/${c.id}`} className="font-mono text-ink hover:text-accent">#{c.id}</Link>
+            <span className="truncate" title={c.title}>{c.title}</span>
+          </li>
+        ))}
+      </ul>
+      {note && <p className="mt-2">{note}</p>}
+    </details>
   );
 }
 
@@ -34,6 +68,7 @@ export function JurorDetailPage() {
   // Only fetch the case if this juror has actually judged one — a fresh juror's lastCaseId is null, and
   // useMarket('') would otherwise fire a request for a case that doesn't exist.
   const { market: lastCase } = useMarket(juror?.lastCaseId ?? '');
+  const chainCases = useChainCases();
   const prefersReducedMotion = useReducedMotion();
 
   const reveal = prefersReducedMotion
@@ -61,6 +96,8 @@ export function JurorDetailPage() {
   const fj = fleet.data?.jurors.find(f => f.id === juror.id);
   const aj = audit.data?.jurors.find(a => a.id === juror.id);
 
+  const jurorCaseIds = [...new Set([...history.map(h => String(h.caseId)), ...(fj?.trackRecord?.gradedCaseIds ?? []).map(String)])].sort((a, b) => Number(a) - Number(b));
+
   const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : 0;
   const returnPct = Number(juror.cumulativeReturnBps) / 100;
   const isUp = returnPct >= 0;
@@ -76,7 +113,7 @@ export function JurorDetailPage() {
           <div>
             <div className="flex flex-wrap items-center gap-4">
               <h1 className="font-serif text-4xl text-ink sm:text-5xl">{juror.name}</h1>
-              {fj ? <FleetStatusBadge status={fj.status} /> : fleet.error && !fleet.data ? <span className="font-mono text-micro text-slashed">status unavailable</span> : null}
+              {fj ? <FleetStatusBadge status={fj.status} keysAvailable={aj?.keysAvailable} /> : fleet.error && !fleet.data ? <span className="font-mono text-micro text-slashed">status unavailable</span> : null}
             </div>
             <p className="mt-2 text-xs"><EnsName name={fj?.ensName ?? juror.ensName} audit={audit.data} /></p>
             <EnsExpiredNote audit={audit.data} className="mt-3 max-w-xl" />
@@ -109,6 +146,8 @@ export function JurorDetailPage() {
               )}
             </div>
           </div>
+
+          {!historyLoading && <PreEventDisclosure caseIds={jurorCaseIds} cases={chainCases} />}
 
           <div>
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-fg">Return on capital over time</p>

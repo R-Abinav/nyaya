@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAccount, useReadContracts, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
+import { useAccount, useReadContract, useReadContracts, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
 import { BaseError, ContractFunctionRevertedError, parseEther } from 'viem';
 import type { Case, JurorInfo, EvidenceTrail, JurorMarket, JurorReturnPoint, ChainConfig, DemoJob, ActivityEvent } from '../types';
 import { JUROR_SHARE_MARKET_ABI, ATS_TOKEN_ABI } from './abi';
@@ -165,15 +165,20 @@ export function useJurorReasoning(caseId: string, jurorId: string) {
   const [trail, setTrail] = useState<EvidenceTrail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  /** The backend's own 404 message ("No reasoning trail for juror X on case N."), verbatim. */
+  const [notFound, setNotFound] = useState<string>();
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
       try {
         setTrail(await request<EvidenceTrail>(`/juror/reasoning/${caseId}/${jurorId}`));
+        setNotFound(undefined);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) {
           setTrail(null);
+          setNotFound(typeof e.body?.error === 'string' ? e.body.error : e.message);
+          setError(undefined);
           return;
         }
         throw e;
@@ -190,7 +195,7 @@ export function useJurorReasoning(caseId: string, jurorId: string) {
     void load();
   }, [load]);
 
-  return { trail, loading, error, reload: load };
+  return { trail, loading, error, notFound, reload: load };
 }
 
 // ─── Chain config ─────────────────────────────────────────────────────────
@@ -239,6 +244,14 @@ function describeBuyError(err: unknown): { message: string; isComplianceBlock: b
         return {
           message: "This address is blocked from holding this juror's shares — ATS's real compliance control rejects a juror (or its hot wallet) buying its own shares. This is expected behavior, not a bug.",
           isComplianceBlock: true,
+        };
+      }
+      if (errorName === 'InsufficientReserve') {
+        const [reserve, needed] = (revertError.data?.args ?? []) as bigint[];
+        const fmt = (t: bigint | undefined) => (t === undefined ? '?' : `${(Number(t) / 1e8).toFixed(4)} HBAR`);
+        return {
+          message: `Reverted: InsufficientReserve. This juror's redemption reserve holds ${fmt(reserve)}, the sale needs ${fmt(needed)}. A sale the reserve can't cover reverts in full; try fewer shares.`,
+          isComplianceBlock: false,
         };
       }
       if (errorName) return { message: `Trade reverted: ${errorName}`, isComplianceBlock: false };
@@ -316,6 +329,75 @@ export function useBuyShares(marketAddress: string | undefined) {
   }
 
   return { buy, phase, error, isComplianceBlock, hash, reset };
+}
+
+/**
+ * Sells shares back to JurorShareMarket.sell(juror, shares) from the connected wallet. The market burns the
+ * shares (it holds ROLE_CONTROLLER on the token, so no approval is needed) and pays tradeValue − 2% from that
+ * juror's redemption reserve. Phase follows the real receipt, including an on-chain revert.
+ */
+export function useSellShares(marketAddress: string | undefined) {
+  const { writeContractAsync, data: hash, reset: resetWrite } = useWriteContract();
+  const receipt = useWaitForTransactionReceipt({ hash, chainId: HEDERA_CHAIN_ID });
+  const [phase, setPhase] = useState<BuySharesPhase>('idle');
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    if (!hash) return;
+    if (receipt.isLoading) setPhase('pending');
+    else if (receipt.isSuccess) {
+      if (receipt.data?.status === 'reverted') {
+        setPhase('reverted');
+        setError('Transaction reverted on-chain.');
+      } else setPhase('success');
+    } else if (receipt.isError) {
+      setPhase('error');
+      setError(receipt.error?.message ?? 'Could not read the transaction receipt.');
+    }
+  }, [hash, receipt.isLoading, receipt.isSuccess, receipt.isError, receipt.data, receipt.error]);
+
+  async function sell(jurorAddress: string, sharesRaw: bigint) {
+    setPhase('awaiting_signature');
+    setError(undefined);
+    if (!marketAddress) {
+      setPhase('error');
+      setError('Contract address not loaded yet — try again in a moment.');
+      return;
+    }
+    try {
+      await writeContractAsync({
+        address: marketAddress as `0x${string}`,
+        abi: [...JUROR_SHARE_MARKET_ABI, ...ATS_TOKEN_ABI.filter(entry => entry.type === 'error')],
+        functionName: 'sell',
+        args: [jurorAddress as `0x${string}`, sharesRaw],
+        chainId: HEDERA_CHAIN_ID,
+      });
+    } catch (err) {
+      setPhase('error');
+      setError(describeBuyError(err).message);
+    }
+  }
+
+  function reset() {
+    setPhase('idle');
+    setError(undefined);
+    resetWrite();
+  }
+
+  return { sell, phase, error, hash, reset };
+}
+
+/** The connected wallet's raw share balance for one juror's ATS token (balanceOf, read on Hedera). */
+export function useShareBalance(tokenAddress: string | null | undefined) {
+  const { address, isConnected } = useAccount();
+  return useReadContract({
+    address: tokenAddress as `0x${string}`,
+    abi: ATS_TOKEN_ABI,
+    functionName: 'balanceOf',
+    args: [address as `0x${string}`],
+    chainId: HEDERA_CHAIN_ID,
+    query: { enabled: isConnected && !!address && !!tokenAddress },
+  });
 }
 
 // ─── Demo trigger ──────────────────────────────────────────────────────────

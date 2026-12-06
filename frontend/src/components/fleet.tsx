@@ -48,7 +48,7 @@ export function EnsExpiredNote({ audit, className = '' }: { audit: FleetAudit | 
 
 /** A juror's ENS name. Linked to the ENS app only when the audit confirms the parent is registered; struck
  *  through and labelled when it is expired; plain text when the state is not known yet. */
-export function EnsName({ name, audit, className = '' }: { name: string | null | undefined; audit: FleetAudit | undefined; className?: string }) {
+export function EnsName({ name, audit, className = '', link = true }: { name: string | null | undefined; audit: FleetAudit | undefined; className?: string; link?: boolean }) {
   if (!name) return <span className={`font-mono text-ink-3 ${className}`}>no ENS name</span>;
   const s = ensParentState(audit);
   if (s && !s.registered) {
@@ -59,14 +59,24 @@ export function EnsName({ name, audit, className = '' }: { name: string | null |
       </span>
     );
   }
-  if (s?.registered) return <ExtLink href={`https://sepolia.app.ens.domains/${name}`} className={`font-mono ${className}`}>{name}</ExtLink>;
+  if (s?.registered && link) return <ExtLink href={`https://sepolia.app.ens.domains/${name}`} className={`font-mono ${className}`}>{name}</ExtLink>;
   return <span className={`font-mono ${className}`}>{name}</span>;
 }
 
 const STATUS_TONE: Record<string, PillTone> = { active: 'accent', probation: 'pending', retired: 'neutral' };
 
-export function FleetStatusBadge({ status }: { status: string | undefined }) {
+/** Registry status. When the live audit says this server has no keys for the juror, the registry status is
+ *  shown muted next to an amber "inoperable" pill, so a green ACTIVE never sits beside "keys unavailable". */
+export function FleetStatusBadge({ status, keysAvailable }: { status: string | undefined; keysAvailable?: boolean }) {
   if (!status) return null;
+  if (keysAvailable === false && status !== 'retired') {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <StatusPill tone="neutral" glyph="○" className="opacity-70">{status} in registry</StatusPill>
+        <StatusPill tone="pending">inoperable: keys unavailable</StatusPill>
+      </span>
+    );
+  }
   return <StatusPill tone={STATUS_TONE[status] ?? 'neutral'} glyph={status === 'retired' ? '⊘' : undefined}>{status}</StatusPill>;
 }
 

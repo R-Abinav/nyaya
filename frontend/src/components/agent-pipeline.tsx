@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { JurorInfo, ToolCall } from '../types';
 import { useJurorReasoning } from '../lib/hooks';
+import { useHealth } from '../lib/court';
 
 interface JurorPipelineProps {
   juror: JurorInfo;
@@ -16,7 +18,15 @@ function mapVerdictToRuling(verdictText: string): number {
 }
 
 export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps) {
-  const { trail, loading } = useJurorReasoning(caseId, juror.id);
+  const { trail, loading, error, notFound } = useJurorReasoning(caseId, juror.id);
+  // "Investigating" only when the runner (GET /health) reports this case in flight; never as a default.
+  const health = useHealth();
+  const inFlight = health.data?.runner.casesInFlight?.find(r => String(r.caseId) === String(caseId));
+  const emptyText = inFlight
+    ? `Investigating: the runner reports case ${caseId} in flight${inFlight.status ? ` (${inFlight.status})` : ''}.`
+    : error
+      ? `Couldn't read the reasoning trail: ${error}`
+      : notFound ?? null;
   const [selectedCallIdx, setSelectedCallIdx] = useState<number | undefined>();
 
   const toggleCall = (idx: number) => {
@@ -45,7 +55,7 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
                 jurorAgent.js's executeToolCall computes cost in HBAR, not tinybars, before it's ever
                 recorded. Dividing by 1e8 here (treating it as raw tinybars) rendered every real spend as
                 ~0.00 HBAR regardless of the real amount — a genuine unit bug, not a display choice. */}
-            {trail ? `${trail.totalSpent.toFixed(2)} HBAR spent` : (loading ? 'Loading...' : 'Investigating...')}
+            {trail ? `${trail.totalSpent.toFixed(2)} HBAR spent` : loading ? 'Loading…' : inFlight ? 'Investigating…' : 'no trail'}
           </span>
           {isResolved && trail?.selectedOutcome && (
             <OutcomeChip outcome={isCorrect ? 'correct' : 'incorrect'} />
@@ -56,7 +66,17 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
       {/* Pipeline */}
       <div className="px-5 py-5 flex flex-col gap-0">
         {loading && !trail && (
-          <p className="text-sm text-muted-fg italic text-center py-4">Loading investigation trail...</p>
+          <p className="text-sm text-muted-fg italic text-center py-4">Loading investigation trail…</p>
+        )}
+        {!loading && !trail && emptyText && (
+          <div className="py-2">
+            <p className={`text-sm ${error && !inFlight ? 'text-slashed' : inFlight ? 'text-pending' : 'text-ink-2'}`}>{emptyText}</p>
+            {!inFlight && !error && (
+              <p className="mt-1 text-micro text-ink-3">
+                Reasoning trails are stored by the backend when a juror investigates; this case has none on this server. The juror's on-chain commit, reveal and evidence CID are on the <Link to={`/cases/${caseId}`} className="underline decoration-dotted hover:text-ink">case page</Link>.
+              </p>
+            )}
+          </div>
         )}
         
         {trail?.toolCalls.map((call, index) => (

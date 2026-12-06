@@ -94,7 +94,10 @@ export function EvolutionLogPanel() {
             ) : null}
             {data.log.length === 0 ? (
               <p className="text-sm text-ink-2">
-                No fleet decisions yet. The fleet manager retires a juror whose return over its last graded cases falls below the
+                {data.hcs?.error
+                  ? `No decisions in the local fleet log; HCS fleet events couldn't be read (${data.hcs.error}), so decisions published there can't be ruled out. `
+                  : 'No fleet decisions yet. '}
+                The fleet manager retires a juror whose return over its last graded cases falls below the
                 threshold, promotes a probation juror after 3 graded cases, and spawns a strategy-mutated replacement under nyaya.eth.
                 Writes need the operator key on this server.
               </p>

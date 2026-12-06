@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useChainCases, useChainConfigQ, useCourtLedger, useFleet, useFleetAudit, useHealth, useJurorList, useNow, type LedgerEntry, type LedgerResponse } from '../lib/court';
 import { ensExpiredText, ensParentState } from './fleet';
+import { chainCaseStage } from './case-status';
 import { explorerUrl, timeAgo } from '../lib/format';
 import { ExtLink, Hbar, LiveDot, StatTile, TopicLink } from './kit';
 import { LiveActivityPanel } from './live-activity-panel';
@@ -18,6 +19,26 @@ function RunnerStatus() {
   if (health.loading && !health.data) return <span className="font-mono text-micro text-ink-3">checking the case runner…</span>;
   if (!health.data) return <LiveDot state="offline">API unreachable</LiveDot>;
   const r = health.data.runner;
+  // /health answers ok:false when a part of the stack is down or unconfigured: never show a green LIVE then.
+  if (!health.data.ok) {
+    const reasons: string[] = [];
+    const court = health.data.court;
+    if (court && 'error' in court) reasons.push(court.error);
+    if (!health.data.topics?.ledger) reasons.push('HCS ledger topic not configured');
+    if (!health.data.topics?.verdicts) reasons.push('HCS verdict topic not configured');
+    if (!r.running) reasons.push(`runner: ${r.error ?? 'not running'}`);
+    if (r.lastError) reasons.push(`runner error: ${r.lastError}`);
+    const reason = reasons.length ? reasons.join(' · ') : '/health returned ok: false with no reason';
+    return (
+      <span className="flex max-w-[44ch] flex-col items-end gap-1 text-right" title={reason}>
+        <span className="flex items-center gap-3">
+          <LiveDot state="stale">Degraded</LiveDot>
+          {r.running && <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `runner tick ${timeAgo(r.lastTickAt, now)}` : 'runner polling'}</span>}
+        </span>
+        <span className="font-mono text-micro text-pending">{reason}</span>
+      </span>
+    );
+  }
   if (r.running) {
     return (
       <span className="flex items-center gap-3">
@@ -67,12 +88,14 @@ export function HomePage() {
   const marginBps = t && revenue > 0n ? Number((margin * 10_000n) / revenue) : null;
 
   const list = cases.data ?? [];
-  const resolved = list.filter(c => c.status === 'resolved' && c.outcome !== 0).length;
-  const cancelled = list.filter(c => c.status === 'resolved' && c.outcome === 0).length;
-  const unresolved = list.filter(c => c.status !== 'resolved');
-  // Open on chain but past the resolution time and still not settled: stalled, awaiting an outcome/settlement.
-  const stalled = unresolved.filter(c => new Date(c.resolvesAt).getTime() < Date.now()).length;
-  const open = unresolved.length - stalled;
+  // One stage rule shared with /cases and the case page (chainCaseStage in case-status.tsx).
+  const nowMs = Date.now();
+  const stages = list.map(c => chainCaseStage(c, nowMs));
+  const resolved = stages.filter(s => s === 'settled').length;
+  const cancelled = stages.filter(s => s === 'cancelled').length;
+  const stalled = stages.filter(s => s === 'stalled').length;
+  const awaitingSettlement = stages.filter(s => s === 'awaiting_settlement').length;
+  const open = stages.filter(s => s === 'commit_open' || s === 'reveal_window').length;
 
   const js = jurors.data?.jurors ?? [];
   // Serving = active + probation in the fleet registry (GET /fleet). Until /fleet answers, count registered jurors.
@@ -145,11 +168,11 @@ export function HomePage() {
           error={cases.error}
           onRetry={cases.reload}
           value={cases.data ? resolved : undefined}
-          sub={cases.data ? `${open} in progress · ${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
+          sub={cases.data ? `${open} in progress · ${awaitingSettlement ? `${awaitingSettlement} outcome in, awaiting settlement · ` : ''}${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
           source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
         />
         <StatTile
-          label={hasStatus ? 'Active jurors' : 'Registered jurors'}
+          label={hasStatus ? 'Active in registry' : 'Registered jurors'}
           loading={!jurors.data && !fleet.data && (jurors.loading || fleet.loading || !jurors.error)}
           slow={jurors.slow}
           error={jurors.error}
@@ -157,9 +180,13 @@ export function HomePage() {
           value={fleetJurors ? serving : jurors.data ? js.length : undefined}
           sub={
             <>
-              {fleetJurors ? `${fleetJurors.length} in fleet` : `${js.length} registered`}
+              {fleetJurors ? `${fleetJurors.length} registered` : `${js.length} registered`}
+              {audit.data ? (
+                <span className={audit.data.operableJurors < serving ? 'text-pending' : ''}> · {audit.data.operableJurors} operable (with keys)</span>
+              ) : audit.error ? (
+                <span className="text-slashed"> · operable count unknown (audit failed)</span>
+              ) : null}
               {jurors.data ? ` · ${withShares} with a share token` : ''}
-              {audit.data ? ` · ${audit.data.operableJurors} with keys` : ''}
               {ensState && !ensState.registered && <span className="mt-1 block text-pending">{ensExpiredText(ensState)}</span>}
             </>
           }

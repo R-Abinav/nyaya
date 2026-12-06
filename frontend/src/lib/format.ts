@@ -134,12 +134,20 @@ export function explorerUrl(kind: ExplorerKind, value: string, seq?: string | nu
   }
 }
 
+/** The one IPFS gateway the UI links to. ipfs.io serves a Cloudflare challenge page to many visitors, so
+ *  Pinata's public gateway (where the evidence trails are pinned) is used everywhere instead. */
+export const IPFS_GATEWAY = 'https://gateway.pinata.cloud/ipfs';
+
+export function ipfsUrl(cid: string): string {
+  return `${IPFS_GATEWAY}/${cid.replace(/^ipfs:\/\//, '')}`;
+}
+
 /** Evidence CIDs are either `hcs://<topic>/<seq>` (HCS message) or an IPFS CID. */
 export function evidenceUrl(cid: string): { href: string; label: string } {
   const hcs = cid.match(/^hcs:\/\/([\d.]+)\/(\d+)$/);
   if (hcs) return { href: explorerUrl('message', hcs[1], hcs[2]), label: `hcs ${hcs[1]} #${hcs[2]}` };
   const bare = cid.replace(/^ipfs:\/\//, '');
-  return { href: `https://ipfs.io/ipfs/${bare}`, label: `ipfs ${shortHash(bare, 8, 4)}` };
+  return { href: ipfsUrl(bare), label: `ipfs ${shortHash(bare, 8, 4)}` };
 }
 
 /** Absolute base URL of the API, for snippets other agents can paste. */
