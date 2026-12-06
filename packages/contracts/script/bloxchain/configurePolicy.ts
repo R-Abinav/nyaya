@@ -67,12 +67,12 @@ import {
   ETH_REGISTRY_ABI,
   FLEET_MANAGER_ROLE,
   FLEET_MANAGER_ROLE_NAME,
+  BROADCASTER_ROLE,
   FLEET_TEXT_KEYS,
   GuardController,
   NYAYA_NAME,
   REQUEST_AND_APPROVE,
   RESOLVER_ABI,
-  ROLES,
   TxAction,
   USER_REGISTRY_ABI,
   assertCompleted,
@@ -99,7 +99,6 @@ import {
 
 const SIGN = createBitmapFromActions([TxAction.SIGN_META_REQUEST_AND_APPROVE]);
 const EXECUTE = createBitmapFromActions([TxAction.EXECUTE_META_REQUEST_AND_APPROVE]);
-const BROADCASTER_ROLE = ROLES.BROADCASTER_ROLE as Hex;
 /** Inner budget for self-executed config batches (signed gasLimit 0 = forward all remaining gas). */
 const CONFIG_BATCH_BUDGET = 3_000_000n;
 

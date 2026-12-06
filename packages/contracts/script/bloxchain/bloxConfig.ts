@@ -42,7 +42,7 @@ import {
   GUARD_CONTROLLER_FUNCTION_SELECTORS,
   GuardController,
   MetaTransactionSigner,
-  ROLES,
+  EngineBlox,
   RuntimeRBAC,
   TxAction,
   TX_STATUS_NAMES,
@@ -253,7 +253,7 @@ export function factoryClient(client: PublicClient, wallet: WalletClient | undef
   return new BasicFactory(client, wallet, o.factory, CHAIN, o.sendGasLimit);
 }
 
-export { GuardController, RuntimeRBAC, ROLES, TxAction, basicAccountAbi };
+export { GuardController, RuntimeRBAC, TxAction, basicAccountAbi };
 
 // --------------------------------------------------------------------------------------------------------
 // ENSv2 targets, ABIs, selectors
@@ -318,6 +318,16 @@ export const opType = (name: string): Hex => keccak256(toBytes(name));
 /** The runtime role the fleet manager's key is placed in. Role hash = keccak256(name), as EngineBlox.createRole. */
 export const FLEET_MANAGER_ROLE_NAME = "NYAYA_FLEET_MANAGER";
 export const FLEET_MANAGER_ROLE = keccak256(toBytes(FLEET_MANAGER_ROLE_NAME));
+
+/**
+ * EngineBlox BROADCASTER_ROLE = keccak256("BROADCASTER_ROLE"). Not taken from the SDK's `ROLES` export:
+ * in @bloxchain/sdk 2.0.2 `ROLES.*` are hex-of-the-hex-string (66 bytes, e.g. 0x3078346132…), which viem
+ * rejects as bytes32. `EngineBlox.BROADCASTER_ROLE` is correct; we recompute and assert they agree.
+ */
+export const BROADCASTER_ROLE: Hex = keccak256(toBytes("BROADCASTER_ROLE"));
+if ((EngineBlox.BROADCASTER_ROLE as string).toLowerCase() !== BROADCASTER_ROLE) {
+  throw new Error(`EngineBlox.BROADCASTER_ROLE ${EngineBlox.BROADCASTER_ROLE} != keccak256("BROADCASTER_ROLE") ${BROADCASTER_ROLE}`);
+}
 
 export const REQUEST_AND_APPROVE = GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR as Hex;
 
@@ -427,8 +437,22 @@ function patchTxHashes(v: unknown, key = "", out: Hex[] = []): Hex[] {
 export async function writeEvidence(patch: Partial<Evidence>): Promise<Evidence> {
   const independent = createPublicClient({ chain: CHAIN, transport: http(PUBLIC_READ_RPC) }) as PublicClient;
   for (const hash of [...new Set(patchTxHashes(patch))]) {
-    const receipt = await independent.getTransactionReceipt({ hash }).catch(() => null);
-    if (!receipt) throw new Error(`Refusing to write evidence: ${hash} has no receipt on public Sepolia (${PUBLIC_READ_RPC}). Is SEPOLIA_RPC_URL a fork?`);
+    // A public node can trail the signing RPC by a block or two: retry briefly before calling it a fork.
+    let receipt: unknown = null;
+    let lastErr = "none";
+    for (let attempt = 0; attempt < 8 && !receipt; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 4000));
+      receipt = await independent.getTransactionReceipt({ hash }).catch((e: { shortMessage?: string; message?: string }) => {
+        lastErr = e?.shortMessage ?? e?.message ?? String(e);
+        return null;
+      });
+    }
+    if (!receipt) {
+      throw new Error(
+        `Refusing to write evidence: ${hash} has no receipt on public Sepolia (${PUBLIC_READ_RPC}) after 8 tries ` +
+          `(last error: ${lastErr}). Either the public node is down, or SEPOLIA_RPC_URL is a fork.`,
+      );
+    }
   }
   if (patch.account) {
     const code = await independent.getCode({ address: patch.account });
@@ -764,7 +788,7 @@ export async function flowOpen(reader: GuardController, account: Address, select
     targets: [target],
     roles: [
       { role: FLEET_MANAGER_ROLE, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
-      { role: ROLES.BROADCASTER_ROLE as Hex, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
+      { role: BROADCASTER_ROLE, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
     ],
     accountAddress: account,
   });

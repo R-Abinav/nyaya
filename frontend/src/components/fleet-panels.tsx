@@ -177,12 +177,11 @@ export function GovernancePanel() {
         {g =>
           !g.deployed ? (
             <div className="flex flex-col gap-2">
-              <StatusPill tone="neutral" glyph="○">not deployed · cut from this submission</StatusPill>
+              <StatusPill tone="slashed" glyph="✕">governed account not found by this backend</StatusPill>
               <p className="text-sm text-ink-2">{g.error ?? g.reason}</p>
               <p className="text-micro text-ink-3">
-                Designed but never run: a Bloxchain governed account (official Sepolia factory) would hold the fleet manager's authority
-                over nyaya.eth subnames, allowed to spawn juror subnames, with parent-name changes rejected on-chain. The scripts are in
-                packages/contracts/script/bloxchain; no Sepolia keys were available before the cut-off, so no tx exists.
+                The backend could not load the Bloxchain deployment record (packages/contracts/deployments/bloxchain-sepolia.json),
+                so it can't show or re-verify the allowed and rejected fleet-manager actions here.
               </p>
             </div>
           ) : (

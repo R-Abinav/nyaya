@@ -1,0 +1,192 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "packages": {
+    "@bloxchain/sdk": "2.0.2",
+    "@bloxchain/contracts": "2.0.0"
+  },
+  "official": {
+    "catalog": "createx-v1.1.0",
+    "updated": "2026-12-02",
+    "BasicFactory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+    "BasicAccount": "0xcD82b509a099B69e612eBC8c20bBe9f900b17402"
+  },
+  "account": "0xBf94c1E6637542A05659595282dbC835F4CE1C83",
+  "deployTx": "0xa6ac00c08fbfb457768efaa83bdf74e8e0e685b9f2b1cb693062e5964600a4fa",
+  "deployBlock": "12281411",
+  "owner": "0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59",
+  "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+  "recovery": "0xa7707603dd5866357251B44788A35939ad48367E",
+  "fleetManager": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+  "timeLockPeriodSec": "86400",
+  "configure": {
+    "textGrants": {
+      "juror-a.nyaya.eth:status": "0x293c40c22be64b0d6233a8a5d1bf2a615d6d6d55df0ad30d4a2582509e34773b",
+      "juror-a.nyaya.eth:strategy": "0x59bf422a60a7aa835bced458c87021e6d6a8120e201a5216dd6114c293e60dfb",
+      "juror-b.nyaya.eth:status": "0x4da038efc11d096c9a01bfe982fb6893a971fc37913a3731e7b1a641dc82c3e8",
+      "juror-b.nyaya.eth:strategy": "0x41449b55938b05dad9478880cbcd99cb4af764dd2da7ea05f2b4664957ba9ce2",
+      "juror-c.nyaya.eth:status": "0x47d3d15dd9752ce23a5834ff20e985dfbcd45379d147ff480c2fbe045a06873e",
+      "juror-c.nyaya.eth:strategy": "0x8d1402d6a8aaaaf7bd828d7ad0baf9a0f3dcbded58392a4813d6953988a14ee2"
+    },
+    "guardBatchTx": "0xe775b488c77cbaa5141fc5033a96f9aac7e5d10800dd65b8207285de573fe01a",
+    "roleBatchTx": "0x8c55321855f13898b4295f8efadb3dc8a3bf66c2a52e9f020cbd63408c518053",
+    "registrarGrantTx": "0xac067973260a82e7079c086065aa2cbef896676a0d71f0674e1237f120c26d2b"
+  },
+  "allowed": {
+    "tx": "0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a",
+    "explorer": "https://sepolia.etherscan.io/tx/0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a",
+    "label": "set \"status\" on juror-a.nyaya.eth",
+    "target": "0xa8B68dE34484752B6BbA123d53A3445cB79b79a7",
+    "targetName": "PermissionedResolver",
+    "selector": "0x10f13a8c",
+    "functionSignature": "setText(bytes32,string,string)",
+    "args": {
+      "name": "juror-a.nyaya.eth",
+      "node": "0xbf9644bea6fa446b388b9a853b8160b8feb521dd39e14515b6b270579c8093d3",
+      "key": "status",
+      "value": "retired"
+    },
+    "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+    "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+    "blockNumber": "12281431",
+    "outerStatus": "success",
+    "innerStatus": "COMPLETED",
+    "bloxTxId": "4",
+    "enforcedBy": "none",
+    "at": "2026-12-06T09:20:04.069Z"
+  },
+  "actions": [
+    {
+      "tx": "0x5750200e6a73d856760c7fcb13b2b30f4afa54d3be8a3d280b1999f5150319e6",
+      "explorer": "https://sepolia.etherscan.io/tx/0x5750200e6a73d856760c7fcb13b2b30f4afa54d3be8a3d280b1999f5150319e6",
+      "label": "set \"status\" on juror-a.nyaya.eth",
+      "target": "0xa8B68dE34484752B6BbA123d53A3445cB79b79a7",
+      "targetName": "PermissionedResolver",
+      "selector": "0x10f13a8c",
+      "functionSignature": "setText(bytes32,string,string)",
+      "args": {
+        "name": "juror-a.nyaya.eth",
+        "node": "0xbf9644bea6fa446b388b9a853b8160b8feb521dd39e14515b6b270579c8093d3",
+        "key": "status",
+        "value": "active"
+      },
+      "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+      "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+      "blockNumber": "12281430",
+      "outerStatus": "success",
+      "innerStatus": "COMPLETED",
+      "bloxTxId": "3",
+      "enforcedBy": "none",
+      "at": "2026-12-06T09:19:16.177Z"
+    },
+    {
+      "tx": "0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a",
+      "explorer": "https://sepolia.etherscan.io/tx/0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a",
+      "label": "set \"status\" on juror-a.nyaya.eth",
+      "target": "0xa8B68dE34484752B6BbA123d53A3445cB79b79a7",
+      "targetName": "PermissionedResolver",
+      "selector": "0x10f13a8c",
+      "functionSignature": "setText(bytes32,string,string)",
+      "args": {
+        "name": "juror-a.nyaya.eth",
+        "node": "0xbf9644bea6fa446b388b9a853b8160b8feb521dd39e14515b6b270579c8093d3",
+        "key": "status",
+        "value": "retired"
+      },
+      "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+      "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+      "blockNumber": "12281431",
+      "outerStatus": "success",
+      "innerStatus": "COMPLETED",
+      "bloxTxId": "4",
+      "enforcedBy": "none",
+      "at": "2026-12-06T09:20:04.069Z"
+    },
+    {
+      "label": "repoint nyaya.eth's resolver",
+      "target": "0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2",
+      "targetName": "ENSv2 ETHRegistry (.eth, holds nyaya.eth)",
+      "selector": "0xbc7b6d62",
+      "functionSignature": "setResolver(uint256,address)",
+      "args": {
+        "name": "nyaya.eth",
+        "tokenId": "49155000663129042724818658837135340840687891215554050414247186218822100058113",
+        "resolver": "0xBf94c1E6637542A05659595282dbC835F4CE1C83"
+      },
+      "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+      "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+      "enforcedBy": "Bloxchain engine (no schema)",
+      "tx": "0x580096803205cea7f47e04779995d8414121fa786fccdf49fa44c4cba5b9b320",
+      "explorer": "https://sepolia.etherscan.io/tx/0x580096803205cea7f47e04779995d8414121fa786fccdf49fa44c4cba5b9b320",
+      "blockNumber": "12281434",
+      "outerStatus": "reverted",
+      "reason": "ResourceNotFound",
+      "reasonArgs": {
+        "resourceId": "0xbc7b6d6200000000000000000000000000000000000000000000000000000000"
+      },
+      "revertData": "0x474d3bafbc7b6d6200000000000000000000000000000000000000000000000000000000",
+      "reasonSource": "replay@block",
+      "at": "2026-12-06T09:20:25.507Z"
+    },
+    {
+      "label": "register nyaya.eth on the .eth registry",
+      "target": "0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2",
+      "targetName": "ENSv2 ETHRegistry (.eth, holds nyaya.eth)",
+      "selector": "0x85f3e643",
+      "functionSignature": "register(string,address,address,address,uint256,uint64)",
+      "args": {
+        "label": "nyaya",
+        "owner": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+        "registry": "0x0000000000000000000000000000000000000000",
+        "resolver": "0xBf94c1E6637542A05659595282dbC835F4CE1C83",
+        "roleBitmap": "0",
+        "expiry": "1828082232"
+      },
+      "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+      "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+      "enforcedBy": "Bloxchain GuardController",
+      "tx": "0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d",
+      "explorer": "https://sepolia.etherscan.io/tx/0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d",
+      "blockNumber": "12281436",
+      "outerStatus": "reverted",
+      "reason": "TargetNotWhitelisted",
+      "reasonArgs": {
+        "target": "0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2",
+        "functionSelector": "0x85f3e643"
+      },
+      "revertData": "0x1fe7e0ac000000000000000000000000bdc85dd5b15d7ecb354cd7cb6f2c50b4f2c4f0e285f3e64300000000000000000000000000000000000000000000000000000000",
+      "reasonSource": "replay@block",
+      "at": "2026-12-06T09:21:01.931Z"
+    }
+  ],
+  "rejected": {
+    "label": "register nyaya.eth on the .eth registry",
+    "target": "0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2",
+    "targetName": "ENSv2 ETHRegistry (.eth, holds nyaya.eth)",
+    "selector": "0x85f3e643",
+    "functionSignature": "register(string,address,address,address,uint256,uint64)",
+    "args": {
+      "label": "nyaya",
+      "owner": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+      "registry": "0x0000000000000000000000000000000000000000",
+      "resolver": "0xBf94c1E6637542A05659595282dbC835F4CE1C83",
+      "roleBitmap": "0",
+      "expiry": "1828082232"
+    },
+    "signer": "0xE6b89D5C13dD41F602abaDe8085301dF143c46fa",
+    "broadcaster": "0xD9249cf67a62Dd51fd6CcBaa5C6B675336585583",
+    "enforcedBy": "Bloxchain GuardController",
+    "tx": "0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d",
+    "explorer": "https://sepolia.etherscan.io/tx/0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d",
+    "blockNumber": "12281436",
+    "outerStatus": "reverted",
+    "reason": "TargetNotWhitelisted",
+    "reasonArgs": {
+      "target": "0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2",
+      "functionSelector": "0x85f3e643"
+    },
+    "revertData": "0x1fe7e0ac000000000000000000000000bdc85dd5b15d7ecb354cd7cb6f2c50b4f2c4f0e285f3e64300000000000000000000000000000000000000000000000000000000",
+    "reasonSource": "replay@block",
+    "at": "2026-12-06T09:21:01.931Z"
+  }
+}

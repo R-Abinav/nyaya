@@ -6,7 +6,8 @@
  * and broadcaster grants) and forwards the call; ENSv2 EAC then checks the ACCOUNT's role inside the target.
  *
  * Actions (pick one with --action, default "status"):
- *   --action=status   [--label=juror-a] [--value=active]   setText(<label>.nyaya.eth, "status", value)
+ *   --action=status   [--label=juror-a]  --value=<status>  setText(<label>.nyaya.eth, "status", value); value must
+ *                                                           match the juror's real fleet.json status (e.g. retired)
  *   --action=strategy  --label=juror-a   --value=<text>     setText(<label>.nyaya.eth, "strategy", value)
  *   --action=spawn    [--label=juror-blox-<time>]           UserRegistry.register(label, operator, 0x0, resolver,
  *                                                           SUBNAME_OWNER_BITMAP, <live nyaya.eth expiry>)
@@ -16,8 +17,11 @@
  * Success means: the outer tx mined, the account's inner record is COMPLETED, and the change reads back on chain.
  * The result is appended to deployments/bloxchain-sepolia.json (`allowed`, `actions`).
  *
- * Run (from packages/contracts):  npx tsx script/bloxchain/allowedAction.ts --action=status --label=juror-a --value=active
+ * Run (from packages/contracts):  npx tsx script/bloxchain/allowedAction.ts --action=status --label=juror-a --value=retired
  */
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getAddress, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { ETH_REGISTRAR_GRANTS_OWNER } from "../ens/roles.js";
 import {
@@ -104,8 +108,17 @@ async function main() {
   } else {
     label = args.label ?? "juror-a";
     const key = action as (typeof FLEET_TEXT_KEYS)[number];
-    const value = args.value ?? (key === "status" ? "active" : undefined);
+    // No default: a status write must state the juror's real fleet status (fleet.json), never an assumed "active".
+    const value = args.value;
     if (value === undefined || value === "true") throw new Error(`--value=<text> is required for --action=${action}.`);
+    if (key === "status") {
+      // The fleet registry is the source of truth for a juror's status; refuse to publish anything else.
+      const fleetFile = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../backend/src/config/fleet.json");
+      const fleet = JSON.parse(readFileSync(fleetFile, "utf8")) as { jurors: Array<{ ensName?: string; status?: string }> };
+      const j = fleet.jurors.find((x) => x.ensName === `${label}.${NYAYA_NAME}`);
+      if (!j) throw new Error(`${label}.${NYAYA_NAME} is not in ${fleetFile}; refusing to set a status for an unknown juror.`);
+      if (j.status !== value) throw new Error(`fleet.json says ${label}.${NYAYA_NAME} is "${j.status}", not "${value}". Refusing to write a false status.`);
+    }
     const sub = await readSubname(w.client, label);
     if (!sub.live) throw new Error(`${sub.name} is ${sub.status} (expiry ${sub.expiresAt}). Recover juror subnames first.`);
     const n = node(sub.name);
