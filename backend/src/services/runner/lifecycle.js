@@ -38,6 +38,27 @@ const LEGACY_RUN_STATE_DIR = path.resolve(__dirname, '../../../scripts/.runs');
 // An outcome the public checker could not determine (unknown/missing upstream status) is re-checked at most this
 // often, so a 24 h grace period does not hammer rate-limited upstreams (Launch Library 2: ~15 req/h anonymous).
 const OUTCOME_RETRY_SEC = Number(process.env.RUNNER_OUTCOME_RETRY_SEC || 600);
+// An operator write (submitOutcome / settle / cancel) whose preflight reverts is parked this long, with the decoded
+// reason on the step, instead of being retried every tick.
+const OPERATOR_PREFLIGHT_RETRY_SEC = Number(process.env.RUNNER_OPERATOR_PREFLIGHT_RETRY_SEC || 600);
+
+/** True (and reports why) while an operator step is parked after a preflight revert. */
+function stepParked(step, name, errors) {
+  if (step && step.retryAfter && Date.parse(step.retryAfter) > Date.now()) {
+    errors.push(`${name}: parked after preflight revert (${step.error}); next try after ${step.retryAfter}`);
+    return true;
+  }
+  return false;
+}
+
+/** Step patch for a failed operator write: preflight reverts are parked, other errors retry next tick. */
+function operatorFailurePatch(error) {
+  const message = errorMessage(error);
+  if (error && error.preflightRevert) {
+    return { status: 'preflight_revert', error: message, retryAfter: new Date(Date.now() + OPERATOR_PREFLIGHT_RETRY_SEC * 1000).toISOString() };
+  }
+  return { status: error instanceof BlockedError ? error.code : 'error', error: message, retryAfter: null };
+}
 const FLEET_MODULE_PATH = path.resolve(__dirname, '../fleet');
 
 /** Background juror tasks in this process, keyed `${rowId}:${address}`. Cleared when the task settles. */
@@ -364,6 +385,7 @@ async function runOutcome(row, errors) {
     errors.push(`outcome: not determinable yet (${s.error}); next check after ${s.recheckAfter}`);
     return;
   }
+  if (stepParked(s, 'outcome', errors)) return;
   try {
     let determination = s.determination;
     if (!determination) {
@@ -392,37 +414,36 @@ async function runOutcome(row, errors) {
       return;
     }
     const { submitTx } = await submitOutcome({ caseId: row.caseId, ruling: determination.ruling, evidenceCid });
-    await patchStep(row.id, 'outcome', { status: 'submitted', submitTx, error: null });
+    await patchStep(row.id, 'outcome', { status: 'submitted', submitTx, error: null, retryAfter: null });
   } catch (error) {
-    const message = errorMessage(error);
-    errors.push(`outcome: ${message}`);
-    await patchStep(row.id, 'outcome', { status: error instanceof BlockedError ? error.code : 'error', error: message });
+    errors.push(`outcome: ${errorMessage(error)}`);
+    await patchStep(row.id, 'outcome', operatorFailurePatch(error));
   }
 }
 
 async function runSettle(row, errors) {
+  if (stepParked(row.steps.settle, 'settle', errors)) return;
   try {
     const struct = await readCase(row.caseId);
     if (struct.settled) return;
     const r = await settleCase(row.caseId);
-    await patchStep(row.id, 'settle', { status: 'settled', ...r, error: null });
+    await patchStep(row.id, 'settle', { status: 'settled', ...r, error: null, retryAfter: null });
   } catch (error) {
-    const message = errorMessage(error);
-    errors.push(`settle: ${message}`);
-    await patchStep(row.id, 'settle', { status: error instanceof BlockedError ? error.code : 'error', error: message });
+    errors.push(`settle: ${errorMessage(error)}`);
+    await patchStep(row.id, 'settle', operatorFailurePatch(error));
   }
 }
 
 async function runCancel(row, errors) {
+  if (stepParked(row.steps.cancel, 'cancel', errors)) return;
   try {
     const struct = await readCase(row.caseId);
     if (struct.cancelled) return;
     const r = await cancelCase(row.caseId);
-    await patchStep(row.id, 'cancel', { status: 'cancelled', ...r, error: null });
+    await patchStep(row.id, 'cancel', { status: 'cancelled', ...r, error: null, retryAfter: null });
   } catch (error) {
-    const message = errorMessage(error);
-    errors.push(`cancel: ${message}`);
-    await patchStep(row.id, 'cancel', { status: error instanceof BlockedError ? error.code : 'error', error: message });
+    errors.push(`cancel: ${errorMessage(error)}`);
+    await patchStep(row.id, 'cancel', operatorFailurePatch(error));
   }
 }
 

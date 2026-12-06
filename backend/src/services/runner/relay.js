@@ -24,6 +24,7 @@ const jurorsConfig = require('../../config/jurors');
 const { CONTRACTS_ROOT, readAbi, assertFunctionsExist, getProvider, getResolverContract, getJurorOnChainStats } = require('../../config/contracts');
 const { BlockedError, KeyedMutex, errorMessage } = require('./util');
 const { normalizeKey } = require('./chain');
+const { readParentState } = require('../fleet/ens');
 
 const sepoliaLock = new KeyedMutex();
 /** How long a preflight revert parks a relay step before the next (read-only) preflight. Nothing is broadcast
@@ -346,6 +347,12 @@ async function relaySteps({ caseId, juror, terminalTx, getCurrent, save }) {
     if (!label || !ensResolver) {
       await save({ ensSkipped: !label ? `no <label>.nyaya.eth recorded for ${juror}` : 'no PermissionedResolver in deployments/sepolia.json' });
     } else {
+      // A lapsed nyaya.eth would let these writes land (and spend Sepolia ETH) while the name doesn't resolve:
+      // check the parent live on the ETHRegistry first and park the relay if it isn't registered + unexpired.
+      const parent = await readParentState();
+      if (!parent.registered) {
+        throw preflightBlocked(`ENS stats for ${label}.nyaya.eth`, `nyaya.eth is not registered or has expired on Sepolia (expiry ${parent.expiresAt}); run: node scripts/fleet.js ens-recover`);
+      }
       const stats = await getJurorOnChainStats(juror);
       const fullName = `${label}.nyaya.eth`;
       const node = ethers.namehash(fullName);

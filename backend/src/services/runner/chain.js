@@ -97,6 +97,17 @@ async function sendResolverTx(signer, fnName, args, label, { onSent } = {}) {
   assertFunctionsExist(readAbi('NyayaResolver'), [fnName], 'NyayaResolver');
   return sendLocks.run(signer.address.toLowerCase(), async () => {
     const resolver = getResolverAsSigner(signer);
+    // Preflight: a call that would revert is never broadcast (no gas burned on a retry loop).
+    try {
+      await resolver[fnName].staticCall(...args);
+    } catch (error) {
+      if (error?.code !== 'CALL_EXCEPTION') throw error; // RPC/network trouble: plain retry, not a park
+      const reason = error?.revert?.name || error?.reason || error?.shortMessage || error?.message || String(error);
+      const err = new Error(`${label || fnName} would revert (preflight, nothing sent): ${reason}`);
+      err.preflightRevert = true;
+      err.cause = error;
+      throw err;
+    }
     const tx = await resolver[fnName](...args);
     if (onSent) await onSent(tx.hash);
     const receipt = await tx.wait();
