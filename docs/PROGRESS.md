@@ -1,13 +1,16 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 13:50 IST
+Updated: 2026-12-06 14:25 IST
 
 ## Next up
-(iteration 88, 13:50 IST Dec 6 — keys STILL EMPTY, re-checked 13:45)
-1. E2E #2 frontend fixes: built (tsc + vite clean), smoke OK (case 10, /cases/9999 404 page; only console errors = Reown 403, HUMAN NEEDED #4). Fresh reviewer running → fix findings → commit + push.
-2. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
-3. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E pass #3, STATUS.
+(iteration 88, 14:25 IST Dec 6 — keys STILL EMPTY; human back ~17:30)
+1. E2E pass #3 (fresh e2e-tester, pre-freeze) → docs/e2e/2026-12-06-1430/ → fix journey blockers.
+2. Before 17:00 freeze: STATUS.md final, DEMO-RUNBOOK (case IDs stay [fill after keys] unless keys land), README evidence check.
+3. If keys land: `node backend/scripts/bootstrap.js` → fleet ens-recover → fleet plan → first case (runbook §0a), record evidence.
 
 ## Done (task — commit hash — evidence link)
+- E2E #2 frontend fixes — 8e9d882 (fresh reviewer APPROVE) + follow-ups be01a0f (awaiting_outcome stage in 24h GRACE_PERIOD, safe curl snippet, exact sell max, audit-pending badge).
+- backend/scripts/bootstrap.js (operator audit vs Resolver/Treasury operator(), Court account via AccountCreateTransaction ECDSA+alias, HCS topics) — be01a0f. Reviewed (child-env dotenv bug found + fixed). Not run: no operator key.
+- Bloxchain cut documented — ce5ff80.
 - E2E pass #2 — docs/e2e/2026-12-06-1110/REPORT.md (118376e): no blockers, 6 major (honesty/consistency). Backend era flag 29e0eeb (pre-event cases labelled; dummy-evidence disclosed); README disclosure; hire-nyaya QUOTE_ONLY.
 - trust proxy for https URLs behind Render — 5df95e5.
 - P2 A2A-style discovery card /.well-known/agent-card.json (live pricing or real config error) — 0f882fa.
@@ -36,6 +39,8 @@ Updated: 2026-12-06 13:50 IST
 - (see Next up)
 
 ## Decisions (decision — why)
+- Case stage 'awaiting_outcome' for [resolutionTime, +24h) on non-pre-event cases; 'stalled' only after the contract's GRACE_PERIOD (when cancel() opens) or for pre-event cases — mirrors NyayaResolver exactly.
+- Bootstrap creates the Court with AccountCreateTransaction (ECDSA key + EVM alias) rather than an EVM transfer — a transfer makes a hollow account with no key on the mirror node, which courtSigner.verifyKeyMatchesAccount would reject.
 - Pre-event cases (#1–#10) labelled 'ETHOnline 2026 (prior work)' via era flag instead of excluded — their returns are the contract's own returnBps (share prices depend on it); disclose rather than recompute.
 - Resolver events read from the mirror node contract-logs API (full history, incremental cache) instead of eth_getLogs — Hashio caps ranges at ~7 days; runner/chain.js keeps its own chunked scanner (it only needs new blocks).
 - Deleted untracked packages/contracts/deployments/bloxchain-sepolia.json (08:50 IST): its deployTx/guardBatchTx return null receipts on Sepolia and the account has no code — not real chain data (likely a local-fork test run). Never commit it; the scripts regenerate it from real receipts.
