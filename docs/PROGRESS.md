@@ -1,14 +1,15 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 11:05 IST
+Updated: 2026-12-06 11:45 IST
 
 ## Next up
-(iteration 62, 11:05 IST Dec 6 — keys STILL EMPTY)
-1. E2E pass #2 (fresh tester) → docs/e2e/2026-12-06-1110/. Fix journey blockers.
-2. Reviewer on agent card (0f882fa, committed before review — tiny read-only route).
-3. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
-4. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E, STATUS.
+(iteration 62, 11:45 IST Dec 6 — keys STILL EMPTY)
+1. Frontend builder fixing E2E #2 findings (stalled consistency, pre-event era labels, inoperable badge, reasoning 404 state, pinata gateway, buy panel chain, hire rows, LIVE→degraded, 404 case page, ENS names in feeds). Then: build, fresh reviewer, smoke, commit.
+2. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
+3. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E pass #3, STATUS.
 
 ## Done (task — commit hash — evidence link)
+- E2E pass #2 — docs/e2e/2026-12-06-1110/REPORT.md (118376e): no blockers, 6 major (honesty/consistency). Backend era flag 29e0eeb (pre-event cases labelled; dummy-evidence disclosed); README disclosure; hire-nyaya QUOTE_ONLY.
+- trust proxy for https URLs behind Render — 5df95e5.
 - P2 A2A-style discovery card /.well-known/agent-card.json (live pricing or real config error) — 0f882fa.
 - Fleet evolution log + Bloxchain governance panels on /jurors — 0752109 (reviewed; Sepolia/Hedera link rule matches backend).
 - E2E #1 frontend fixes (fleet/audit on cards, nyaya.eth expired notice, curl quoting, docket stalled cases, outcome vs badge, opener wording) — 7c1d216, cb4dcd1.
@@ -35,6 +36,7 @@ Updated: 2026-12-06 11:05 IST
 - (see Next up)
 
 ## Decisions (decision — why)
+- Pre-event cases (#1–#10) labelled 'ETHOnline 2026 (prior work)' via era flag instead of excluded — their returns are the contract's own returnBps (share prices depend on it); disclose rather than recompute.
 - Resolver events read from the mirror node contract-logs API (full history, incremental cache) instead of eth_getLogs — Hashio caps ranges at ~7 days; runner/chain.js keeps its own chunked scanner (it only needs new blocks).
 - Deleted untracked packages/contracts/deployments/bloxchain-sepolia.json (08:50 IST): its deployTx/guardBatchTx return null receipts on Sepolia and the account has no code — not real chain data (likely a local-fork test run). Never commit it; the scripts regenerate it from real receipts.
 - nyaya.eth expired on Sepolia → first Sepolia action once keys land is ens-recover (renew/re-register parent, then juror subnames with fresh expiry); Bloxchain + fleet scripts check parent expiry on-chain and refuse to run while expired — found by builder-bloxchain reading ETHRegistry 0xbdc8…f0e2.
