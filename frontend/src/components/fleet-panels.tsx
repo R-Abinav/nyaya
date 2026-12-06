@@ -1,6 +1,7 @@
 // Fleet page panels: the evolution log (GET /fleet/evolution: fleet.json decisions + HCS fleet events) and the
 // Bloxchain governance panel (GET /fleet/governance: the governed account on Sepolia and its allowed/rejected
 // actions, re-verified live by the backend). Nothing here is supplied locally; empty means the backend said so.
+import { useState } from 'react';
 import { usePolled } from '../lib/court';
 import { ExtLink, HashChip, Load, Panel, Skeleton, StatusPill, TopicLink, TxLink, Utc } from './kit';
 
@@ -122,15 +123,7 @@ export function EvolutionLogPanel() {
                           {r.errors.map((e, k) => <li key={k}>{typeof e === 'string' ? e : JSON.stringify(e)}</li>)}
                         </ul>
                       )}
-                      {txs.length > 0 && (
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-micro text-ink-3">
-                          {txs.map(([label, hash]) => (
-                            <span key={label} className="inline-flex items-center gap-1.5">
-                              {label} <TxLink hash={hash} chain={SEPOLIA_KEY.test(label) ? 'sepolia' : 'hedera'} />
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      {txs.length > 0 && <TxList txs={txs} />}
                     </li>
                   );
                 })}
@@ -201,5 +194,26 @@ export function GovernancePanel() {
         }
       </Load>
     </Panel>
+  );
+}
+
+/** A fleet event's transactions: a count with every tx one click away, instead of a wall of hashes. */
+function TxList({ txs }: { txs: Array<[string, string]> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-micro text-ink-3">
+      <button type="button" onClick={() => setOpen(o => !o)} className="underline decoration-dotted underline-offset-2 hover:text-ink">
+        {open ? 'hide' : 'show'} {txs.length} on-chain tx{txs.length === 1 ? '' : 's'}
+      </button>
+      {open && (
+        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+          {txs.map(([label, hash]) => (
+            <span key={label} className="inline-flex items-center gap-1.5">
+              {label} <TxLink hash={hash} chain={SEPOLIA_KEY.test(label) ? 'sepolia' : 'hedera'} />
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

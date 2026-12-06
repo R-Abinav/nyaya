@@ -3,11 +3,10 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useJurorsMarket, useChainConfig } from '../lib/hooks';
 import { TickingPrice } from './ticking-price';
 import { BuySharesPanel } from './buy-shares-panel';
-import { LiveActivityPanel } from './live-activity-panel';
 import { ErrorState, Spinner } from './ui';
 import { useFleet, useFleetAudit } from '../lib/court';
 import { EvolutionLogPanel, GovernancePanel } from './fleet-panels';
-import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
+import { EnsExpiredNote, EnsName, FleetStatusBadge, personaWithoutName } from './fleet';
 
 function returnPct(bps: string): number {
   return Number(bps) / 100;
@@ -44,6 +43,9 @@ export function JurorsPage() {
   const STATUS_RANK: Record<string, number> = { active: 0, probation: 1, retired: 2 };
   const rank = (id: string) => STATUS_RANK[fleet.data?.jurors.find(f => f.id === id)?.status ?? ''] ?? 1;
   const orderedJurors = [...jurors].sort((a, b) => rank(a.id) - rank(b.id));
+  const isRetired = (id: string) => fleet.data?.jurors.find(f => f.id === id)?.status === 'retired';
+  const servingJurors = orderedJurors.filter(j => !isRetired(j.id));
+  const retiredJurors = orderedJurors.filter(j => isRetired(j.id));
 
   return (
     <motion.div initial="hidden" animate="show" variants={stagger} className="pb-32 pt-12">
@@ -62,7 +64,7 @@ export function JurorsPage() {
       </motion.div>
 
       <div className="grid gap-6 md:grid-cols-3">
-        {orderedJurors.map(juror => {
+        {servingJurors.map(juror => {
           const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : null;
           const returnBps = Number(juror.cumulativeReturnBps);
           const isUp = returnBps >= 0;
@@ -96,10 +98,6 @@ export function JurorsPage() {
               </div>
               <p className="mt-3 text-sm text-muted-fg leading-relaxed line-clamp-3">{personaWithoutName(juror.persona, juror.name)}</p>
 
-              <div className="mt-5 border-t border-line pt-4">
-                <JurorFleetFacts fleet={fleet} fleetJuror={fj} audit={audit} auditJuror={aj} />
-              </div>
-
               <div className="mt-6 flex items-end justify-between border-t border-line pt-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1">Price</p>
@@ -129,13 +127,51 @@ export function JurorsPage() {
         })}
       </div>
 
+      {retiredJurors.length > 0 && (
+        <motion.section variants={reveal} className="mt-10 rounded-xl border border-line bg-panel">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-6 py-4">
+            <h2 className="font-serif text-xl text-ink">Retired jurors</h2>
+            <p className="text-micro text-ink-3">Retired jurors take no new cases, so their return and price are frozen. Holders can still sell on each juror's page.</p>
+          </div>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-widest text-muted-fg">
+                <th className="px-6 py-2 font-normal">Juror</th>
+                <th className="px-6 py-2 font-normal">Why retired</th>
+                <th className="px-6 py-2 text-right font-normal">Return</th>
+                <th className="px-6 py-2 text-right font-normal">Graded</th>
+                <th className="px-6 py-2 text-right font-normal">Price</th>
+                <th className="px-6 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {retiredJurors.map(juror => {
+                const fj = fleet.data?.jurors.find(f => f.id === juror.id);
+                const tr = fj?.trackRecord;
+                const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : null;
+                const up = Number(juror.cumulativeReturnBps) >= 0;
+                return (
+                  <tr key={juror.id} className="text-ink-2">
+                    <td className="px-6 py-3">
+                      <Link to={`/jurors/${juror.id}`} className="text-ink hover:text-accent">{juror.name}</Link>
+                      <span className="ml-3"><EnsName name={fj?.ensName ?? juror.ensName} audit={audit.data} /></span>
+                    </td>
+                    <td className="px-6 py-3 text-micro text-ink-3">{fj?.retiredReason ?? 'retired'}</td>
+                    <td className={`px-6 py-3 text-right tabular-nums ${up ? 'text-correct' : 'text-incorrect'}`}>{up ? '+' : ''}{returnPct(juror.cumulativeReturnBps).toFixed(2)}%</td>
+                    <td className="px-6 py-3 text-right tabular-nums">{tr ? `${tr.casesCorrect}/${tr.casesGraded}` : juror.casesJudged}</td>
+                    <td className="px-6 py-3 text-right tabular-nums">{priceHbar !== null ? formatHbar(priceHbar) : 'no token'}</td>
+                    <td className="px-6 py-3 text-right">{priceHbar !== null && <Link to={`/jurors/${juror.id}`} className="text-micro underline decoration-dotted underline-offset-2 hover:text-ink">sell</Link>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </motion.section>
+      )}
+
       <motion.div variants={reveal} className="mt-10 grid gap-6 lg:grid-cols-2">
         <EvolutionLogPanel />
         <GovernancePanel />
-      </motion.div>
-
-      <motion.div variants={reveal} className="mt-10">
-        <LiveActivityPanel />
       </motion.div>
     </motion.div>
   );
