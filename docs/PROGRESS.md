@@ -1,5 +1,5 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 15:05 IST
+Updated: 2026-12-06 16:05 IST
 
 ## Next up
 - **FRONTEND OWNERSHIP (Abinav, 15:35 IST):** finish and commit the frontend batch you have in progress (judge-review UI items), then **stop editing `frontend/`**. Abinav's interactive session is doing a UI declutter pass across all pages from then on. If you still need a frontend change (e.g. the runner-status wording for the DEGRADED banner), make the backend/API side and note the UI part here instead of editing frontend files. Backend, docs, cases and on-chain work stay yours.
@@ -17,6 +17,7 @@ Updated: 2026-12-06 15:05 IST
 Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 14:52 (allowed + 2 rejected on Sepolia). Old juror keys don't exist → retire/spawn confirmed. Pinata JWTs present → restart pending (step 1).
 
 ## Done (task — commit hash — evidence link)
+- (iter 91) Judge fix 1 README consistency + DIVE + live link — 1122236. Judge fix 3: juror-6 (promoted on case 14) ATS token NYJ6 0xcf03…a05d + real buy 0.70 shares by test payer — 1122236 (evidence). Judge fix 2 (on-chain half): stalled #2/#5/#7/#9 cancelled — 1122236. E2E #4 fixes (HashScan tx links, /hcs/:topic/:seq, withdrawn spend) — 3f6f2ab.
 - P1-2 Bloxchain LIVE on Sepolia: account 0xBf94…1C83, policy, allowed setText(juror-a status retired), rejected setResolver (ResourceNotFound) + rejected .eth register (TargetNotWhitelisted) — 9f46fb3 (fresh reviewer APPROVE), evidence + README/runbook 12d10a9.
 - Cases 11 + 12 settled + ENS relayed by runner (11: juror-6 slashed, consensus wrong; 12: all correct) — evidence 12d10a9.
 - Fleet activateHot fix 6825077; E2E #3 UI fixes 25909e2; README real evidence a5f9d20.
@@ -55,6 +56,8 @@ Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 14:52 (allowed
 - (see Next up)
 
 ## Decisions (decision — why)
+- Item 5 demo cases = flight-delay, not rocket-launch — LL2 lists no launch Dec 6 10:00–15:00 UTC (next: OneWeb 21, Dec 7 15:50 UTC). Picked aircraft cruising toward Europe over Pakistan (KLM844 484cbb, AFR157 3965a6) so OpenSky coverage over Turkey/Europe is likely at resolution ~14:00 UTC; no schedule API is wired, so outcomes are genuinely unknown to us.
+- juror-6 ATS issuance reused its real keys via JUROR_PK/HOT_PK (script's reuse mode), so no throwaway keys were printed.
 - Bloxchain BROADCASTER_ROLE recomputed (keccak256) — @bloxchain/sdk 2.0.2 ROLES export is hex-of-hex (66 bytes), viem rejects it; asserted equal to EngineBlox.BROADCASTER_ROLE.
 - Bloxchain allowed action = governed status write, not a subname spawn — a spawn would create a juror-less subname under nyaya.eth; setText of status is explicitly in the plan's allowed list.
 - Generated BLOX broadcaster/fleet-manager/recovery keys (backend/.env only; recovery key kept as BLOX_RECOVERY_PRIVATE_KEY so recovery is not lost); broadcaster funded 0.02 Sepolia ETH from operator.
