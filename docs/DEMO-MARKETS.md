@@ -49,3 +49,19 @@ Polish these on the **case detail page**. They're what made DIVE's demo look str
   - **News** needs a resolution rule a script can apply to public data. If no such rule can be written for a chosen question, don't open it.
   - **Fallback for "jurors disagree":** a borderline `flight-delay` (a flight often landing about 20–40 min late against a 30-minute threshold).
 - **Timing:** Hero A's launch window is 10:00–15:00 UTC, and it's already ~09:20 UTC. Opening Hero A is the most time-critical item on this list.
+
+---
+
+## The finale sequence (Abinav, 15:15 IST): the 60–90 seconds the video is built around
+1. **Another team's agent hires Nyaya** over x402. Their account, not ours, shows up as revenue on the HCS ledger.
+2. The jurors, now on **different models**, investigate, paying for evidence, and **disagree**.
+3. The outcome comes in, **one juror gets slashed**, and its return drops on screen.
+4. Abinav **buys shares in the juror that was right**, and its price reflects the new track record.
+
+Case #11 already proves step 3 happened (consensus YES, outcome NO, juror-6 slashed). If the live run isn't ready, the video opens on it.
+**Don't show:** github-stars as a hero, ETHOnline-era stalled cases, "keys unavailable" warnings. Say "money on Hedera, identity on ENS" once; don't explain the two chains further.
+
+### Timing constraint for step 4 (checked in code)
+- A probation juror is promoted after `FLEET_PROBATION_CASES` = **3 graded cases** (`backend/src/services/fleet/config.js`). Promotion does **not** issue the ATS share token: that's a separate operator step (`packages/contracts/script/ats`), not run automatically.
+- `autopilot.sh` exits at **17:00 IST**. Case #13 settles at 18:41 IST, after the autopilot has stopped. So if the 3rd graded case is #13, nobody issues the token before the recording.
+- **Plan:** open a short-schedule rocket-launch or flight-delay case that **settles by ~16:15 IST**. Then promote the juror that qualifies, issue its ATS share token with the existing script, and check one real buy works on the share market, all **before 16:50 IST**. If that can't make it, write down exactly which commands are left, so Abinav's interactive session can run them after case #13 settles.
