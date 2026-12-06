@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../lib/api';
 import type { Polled } from '../lib/court';
 import {
+  HASHSCAN,
   MINUS,
   bpsToPct,
   explorerUrl,
@@ -241,8 +242,11 @@ export function AccountLink({ id, label, className = '' }: { id: string | null |
   );
 }
 
-export function TopicLink({ topicId, seq, children }: { topicId: string; seq?: number | string; children?: ReactNode }) {
-  const href = seq !== undefined ? explorerUrl('message', topicId, seq) : explorerUrl('topic', topicId);
+export function TopicLink({ topicId, seq, consensusTimestamp, children }: { topicId: string; seq?: number | string; consensusTimestamp?: string; children?: ReactNode }) {
+  // With the message's consensus timestamp, HashScan opens the exact message transaction; without it, the mirror node does.
+  const href = seq === undefined
+    ? explorerUrl('topic', topicId)
+    : consensusTimestamp ? `${HASHSCAN}/transaction/${consensusTimestamp}` : explorerUrl('message', topicId, seq);
   return (
     <ExtLink href={href} className="font-mono text-num tnum" title={seq !== undefined ? `HCS topic ${topicId} message #${seq}` : `HCS topic ${topicId} on HashScan`}>
       {children ?? (seq !== undefined ? `#${seq}` : topicId)}

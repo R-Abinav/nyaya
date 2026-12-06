@@ -55,7 +55,7 @@ function LedgerTable({ entries, topicId }: { entries: LedgerEntry[]; topicId: st
           return (
             <Fragment key={key}>
               <tr className="transition-colors hover:bg-raised">
-                <td className={TD}><TopicLink topicId={topicId} seq={e.sequenceNumber}>{e.sequenceNumber}</TopicLink></td>
+                <td className={TD}><TopicLink topicId={topicId} seq={e.sequenceNumber} consensusTimestamp={e.consensusTimestamp}>{e.sequenceNumber}</TopicLink></td>
                 <td className={`${TD} text-micro text-ink-2`}><Utc value={e.consensusTimestamp} /></td>
                 <td className={`${TD} text-center`}>{e.type === 'revenue' ? <StatusPill tone="accent" glyph="+">Revenue</StatusPill> : jurorPaid ? <StatusPill tone="neutral" glyph="·">Juror paid</StatusPill> : <StatusPill tone="neutral" glyph="−">Court cost</StatusPill>}</td>
                 <td className={`${TD} font-mono text-micro text-ink-2`}>{e.kind ?? '—'}</td>

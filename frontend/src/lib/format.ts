@@ -2,6 +2,8 @@
 // supplies a number of its own. Conventions follow docs/design/DESIGN.md §2.4.
 
 export const HASHSCAN = 'https://hashscan.io/testnet';
+/** Hedera testnet mirror node: links to one HCS message by topic + sequence number (HashScan only addresses a message by its consensus timestamp). */
+export const MIRROR_NODE = 'https://testnet.mirrornode.hedera.com';
 export const ETHERSCAN_SEPOLIA = 'https://sepolia.etherscan.io';
 export const MINUS = '−';
 
@@ -128,7 +130,8 @@ export function explorerUrl(kind: ExplorerKind, value: string, seq?: string | nu
     case 'account': return `${HASHSCAN}/account/${value}`;
     case 'contract': return `${HASHSCAN}/contract/${value}`;
     case 'topic': return `${HASHSCAN}/topic/${value}`;
-    case 'message': return `${HASHSCAN}/topic/${value}/message/${seq}`;
+    // HashScan has no /topic/<id>/message/<seq> page (it 404s); the mirror node serves the exact message.
+    case 'message': return `${MIRROR_NODE}/api/v1/topics/${value}/messages/${seq}`;
     case 'sepolia-tx': return `${ETHERSCAN_SEPOLIA}/tx/${value}`;
     case 'sepolia-address': return `${ETHERSCAN_SEPOLIA}/address/${value}`;
   }
