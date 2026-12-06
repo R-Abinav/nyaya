@@ -1,17 +1,12 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 03:50 IST
+Updated: 2026-12-06 08:55 IST
 
 ## Next up
-(iteration 34, started 03:43 IST Dec 6 — keys STILL EMPTY in backend/.env; checkpoint 1 passed without keys)
-Found ~8k lines of uncommitted builder work from iteration 7 (runner, fleet, UI revamp, review fixes, bloxConfig.ts). It builds (backend modules load, frontend tsc + vite build clean). Plan:
-1. Fresh reviewers DONE (04:00 IST). Backend: 3 blockers (LL2 status name-vs-abbrev → failed launch = 'scrubbed'; juror trail/ruling readable via /juror/reasoning before commit deadline; Sepolia relay rebroadcasts reverting txs while nyaya.eth expired) + 6 should-fix. Frontend: 1 blocker (ledger UI counts juror-paid evidence as Court cost; ignores gas/paidBy/excludes) + 6 should-fix.
-   Builders running (disjoint files): fix-backend (runner/**, jurorAgent, jurors.js, intake, routes/juror.js, server.js), fleet (fleet/index.js, scripts/fleet.js, routes/fleetRoutes.js, routes/index.js), fix-frontend (frontend/src/**), bloxchain (packages/contracts/script/bloxchain/**, docs/BLOXCHAIN.md), docs (README.md, AI_USAGE.md).
-   Then: second review pass on fixes → commit by area → push.
-2. Wired /hire and /ledger routes in App.tsx (pages existed but were unrouted). Added CORS limited to FRONTEND_ORIGIN in app.js (was missing; browser calls to :3000 were blocked).
-3. Finish missing P1-1 pieces: backend/scripts/fleet.js (spawn/retire/ens-recover CLI) + fleet API route; P1-2 Bloxchain scripts beyond bloxConfig.ts.
-4. Full E2E pass #1 (fresh e2e-tester) against local backend+frontend, real chain reads.
-5. README before/after, DEMO-RUNBOOK draft, STATUS.md.
-If a run ends mid-way: `git status`; uncommitted files are review-pending work — build-check, review, commit.
+(iteration 62, 08:45 IST Dec 6 — keys STILL EMPTY; no commits since 04:45, iterations 35-61 left no trace)
+1. Uncommitted builder work (runner P0-5, fleet P1-1, Bloxchain P1-2 scripts, LL2 fix, trail sealing) build-checks clean: backend modules load, frontend tsc clean, contracts `tsc -p .` clean. Fresh reviewers (backend; bloxchain+frontend) running 08:55. Then fix blockers → commit by area → push. **If this run dies: commit what's in the tree by area right away (build check first) — don't let it sit again.**
+2. Full E2E pass #1 (fresh e2e-tester) against local backend+frontend, real chain reads.
+3. DEMO-RUNBOOK draft (must exist before 5 pm freeze), STATUS.md.
+4. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain.
 
 ## Done (task — commit hash — evidence link)
 - README rewrite (before/after, Court flow, limitations) + AI_USAGE — 8e2ab37.
@@ -30,6 +25,7 @@ If a run ends mid-way: `git status`; uncommitted files are review-pending work �
 - (see Next up)
 
 ## Decisions (decision — why)
+- Deleted untracked packages/contracts/deployments/bloxchain-sepolia.json (08:50 IST): its deployTx/guardBatchTx return null receipts on Sepolia and the account has no code — not real chain data (likely a local-fork test run). Never commit it; the scripts regenerate it from real receipts.
 - nyaya.eth expired on Sepolia → first Sepolia action once keys land is ens-recover (renew/re-register parent, then juror subnames with fresh expiry); Bloxchain + fleet scripts check parent expiry on-chain and refuse to run while expired — found by builder-bloxchain reading ETHRegistry 0xbdc8…f0e2.
 - Local Postgres via Homebrew postgresql@14 instead of Docker — Docker daemon not running; brew service already installed.
 - GROQ_MODEL default `openai/gpt-oss-120b`, GEMINI_MODEL default `gemini-3.8-flash`, OPENROUTER_MODEL `nvidia/nemotron-3.5-lightning:free` — current free-tier models per provider docs (checked 2026-12-05).
