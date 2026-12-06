@@ -2,6 +2,7 @@ STATUS: IN PROGRESS
 Updated: 2026-12-06 15:20 IST
 
 ## Next up
+0. **ABINAV (15:00 IST): DEMO SLATE FIRST. Keep this item until it's done.** Read `docs/DEMO-MARKETS.md` and do it instead of the single test-payer case in step 1: **Hero A** (a real rocket launch or long-haul flight settling 12:00–15:30 UTC, opened through POST /court/resolve over x402) NOW. Then the juror-diversity update at the end of AUTOPILOT.md (per-juror `llmPrimary` + persona search prompts; skip if behind). Then restart the backend (Pinata). Then **Hero B / jurors-disagree** (weather case type, or a borderline flight-delay, per the notes in DEMO-MARKETS.md). Then the case-page UI polish if time allows before 17:00. Put every case ID + IST settlement time in DEMO-RUNBOOK.md. Case 11 (juror-6 slashed) is a ready-made slash example for the video. **Don't set STATUS: DONE until the slate is opened and in the runbook.**
 (iteration 89, ~15:20 IST Dec 6)
 1. Restart backend (cases 11/12 settled, runner idle) so AGENT_/OPERATOR_PINATA_JWT load; set COURT_COMMIT_WINDOW_SEC/COURT_RESOLUTION_DELAY_SEC so a fresh case settles ~18:30–19:30 IST; hire it with the test payer; confirm trail/outcome pinned to IPFS (store 'ipfs'). Fill DEMO-RUNBOOK §2 with its id.
 2. E2E pass #4 (fresh e2e-tester; include /jurors Bloxchain panel, cases 11/12) before 17:00 freeze; fix journey blockers only.
