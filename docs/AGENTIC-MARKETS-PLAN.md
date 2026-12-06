@@ -144,12 +144,12 @@ Source: research across 29 ETHGlobal events in 2024–2026 plus all 74 prize win
 - [ ] ERC-8004 identity (also earns Hedera extra points): look for an existing ERC-8004 identity registry deployment on Sepolia first. If there's none, deploy the reference registry and record its address. Register the Court and each active juror, and link them via ENSIP-25.
 - **Done when:** a juror retires and a new one appears under `nyaya.eth`, live on the frontend, with tx hashes in the evidence file.
 
-**P1-2 · Bloxchain guardrails on the fleet manager (2–3 h)** — **CUT 14:15 IST Dec 6** (cut rule: no Sepolia keys before 3 pm; scripts in 8b3ad76 kept, never run)
-- [ ] Deploy a Bloxchain governed Account on **Sepolia** using the official addresses and latest packages. Make it the holder of the fleet manager's authority over `nyaya.eth` subname management, via EAC roles granted to the governed account.
-- [ ] Rules:
+**P1-2 · Bloxchain guardrails on the fleet manager (2–3 h)** — cut 14:15 IST, **reinstated by Abinav 14:45 IST and DONE on Sepolia ~15:10 IST** (account 0xBf94…1C83; allowed + 2 rejected txs in TESTNET-EVIDENCE)
+- [x] Deploy a Bloxchain governed Account on **Sepolia** using the official addresses and latest packages. Make it the holder of the fleet manager's authority over `nyaya.eth` subname management, via EAC roles granted to the governed account.
+- [x] Rules:
   - **Allowed:** create a juror subname, set juror `status` and strategy records.
   - **Held for human review, or rejected:** anything touching the parent `nyaya.eth`, the resolver, or the operator role.
-- [ ] Record both on-chain: one allowed spawn, and one attempted parent-name change that's held or rejected. Put both tx links in the evidence file and show them in the UI on the Fleet page.
+- [x] Record both on-chain (allowed = governed `status` write; a spawn wasn't run to avoid an orphan juror-less subname): one allowed spawn, and one attempted parent-name change that's held or rejected. Put both tx links in the evidence file and show them in the UI on the Fleet page.
 - **Cut rule:** if this isn't working by 3 pm IST Dec 6, drop it, pick only 2 partners, and spend the time on video and polish.
 
 ### P2 — only if ahead

@@ -657,3 +657,43 @@ Payer: the **builder-funded test payer** `0.0.11759750`, not an outside party.
 | juror-5 (Pragmatist) | [`0x3590208d…f8a5`](https://hashscan.io/testnet/transaction/0x3590208da266f19d084e56f8f1e5e95f5bdbfd1bfa1d5df9704719ad3e26f8a5) | `0.0.7162784@1796547801.969606582` | get_repo_activity 0.005 |
 | juror-4 (Skeptic) | [`0x1692cc00…d64d`](https://hashscan.io/testnet/transaction/0x1692cc00462c3e40803d7221cea0b65ee5185634f05d54992f60156e99d9d64d) | `0.0.7162784@1796547791.756703750` | get_repo_stars 0.003 |
 | juror-6 (Maverick) | [`0xd69c7638…9a84`](https://hashscan.io/testnet/transaction/0xd69c76386ceebf6d3eab3172b016940f0999c1befa5d8c55f5c6a66b34829a84) | `0.0.7162784@1796547793.980755214` | get_repo_stars 0.003 |
+
+## Cases 11 + 12 settled by the automatic runner (Dec 6, ~14:40 IST, new work)
+The outcome is operator-reported via the public resolution script. Its evidence is stored as an HCS message on the verdict topic. The settlement is the Resolver's own event data.
+| Case | Court consensus | Outcome (submitOutcome) | Outcome evidence | Settle tx |
+|---|---|---|---|---|
+| 11 | yes (8500 bps, stake weight 5863) | **no** | [`hcs://0.0.11759456/38`](https://hashscan.io/testnet/topic/0.0.11759456/message/38) | [`0xe85a5086…623a`](https://hashscan.io/testnet/transaction/0xe85a508603574c613b0f4b2b727443829f4ad14d1006a78250fb10693ea5623a) |
+| 12 | no (7307 bps, stake weight 10000) | **no** | [`hcs://0.0.11759456/40`](https://hashscan.io/testnet/topic/0.0.11759456/message/40) | [`0x99421c90…3674`](https://hashscan.io/testnet/transaction/0x99421c902d30ee5493d20c31080f9396a501b5ee7dc8b03663e0a55617993674) |
+
+Outcome submit txs: case 11 [`0xcd77d8c3…51f9`](https://hashscan.io/testnet/transaction/0xcd77d8c31f28b6db563108b14c47ea81a68e2656d774413c7f83860a29ed51f9), case 12 [`0x7fdb41b5…df66`](https://hashscan.io/testnet/transaction/0x7fdb41b53acfc9ba1f32bb52e0883291a7a050b84ba4091f6335f1b5b49cdf66).
+
+Case 11, per juror. All amounts are tinybar; net and return are pre-skim. **The Court's consensus answer was wrong here**: the stake-weighted majority said yes.
+| Juror | Result | Stake | x402 spend | Reward | Net | Return | Skim |
+|---|---|---|---|---|---|---|---|
+| juror-5 | correct | 119,712,000 | 2,400,000 | 269,694,000 | 267,294,000 | +218.89% | 53,458,800 |
+| juror-6 | **incorrect, slashed** | 169,694,000 | 1,800,000 | 0 | −171,494,000 | −100% | 0 |
+| juror-4 | no commitment (declined after failed evidence) | 0 | 1,300,000 | 0 | −1,300,000 | −100% | 0 |
+
+Case 12: all three jurors were correct. juror-5 net +24,888,429 (+25.58%), juror-4 +47,549,651 (+26.41%), juror-6 +26,161,918 (+26.24%).
+
+After each settlement the runner relayed `casesJudged` / `cumulativeReturnBps` / `lastCaseId` to each juror's ENS text records on Sepolia. For example, case 12 juror-4 `cumulativeReturnBps` [`0x024c8172…1a80`](https://sepolia.etherscan.io/tx/0x024c8172a14c5f5c4585e862945e852b443f0cb520155d9d4e571ae341831a80) and case 11 juror-5 `casesJudged` [`0xbb89f83f…7fbb`](https://sepolia.etherscan.io/tx/0xbb89f83f34c61b97e5b04042a27a372db381f2cdfa4b0eec4064f9223ee07fbb). Each juror's full tx set is in the runner's DB row (`RunnerCase.steps.relay`).
+
+## P1-2 Bloxchain governed fleet manager (Sepolia, Dec 6 ~14:50–15:10 IST, new work)
+Packages: `@bloxchain/contracts@2.0.0` and `@bloxchain/sdk@2.0.2`. Official catalog `createx-v1.1.0`: BasicFactory `0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`, BasicAccount implementation `0xcD82b509a099B69e612eBC8c20bBe9f900b17402`. The full record is in `packages/contracts/deployments/bloxchain-sepolia.json`. Every hash in it was re-checked on public Sepolia before being written.
+| Step | Tx |
+|---|---|
+| Broadcaster funded 0.02 ETH by the operator | [`0x4f964dba…de0f`](https://sepolia.etherscan.io/tx/0x4f964dba75a1290f369f1e8ddc168b306e2d922d248a2c4457b741bcc8dede0f) |
+| Governed account [`0xBf94c1E6…1C83`](https://sepolia.etherscan.io/address/0xBf94c1E6637542A05659595282dbC835F4CE1C83) minted (`cloneBloxDeterministic`) | [`0xa6ac00c0…a4fa`](https://sepolia.etherscan.io/tx/0xa6ac00c08fbfb457768efaa83bdf74e8e0e685b9f2b1cb693062e5964600a4fa) |
+| Guard config batch: register `register` and `setText` schemas, whitelist only our UserRegistry / PermissionedResolver | [`0xe775b488…e01a`](https://sepolia.etherscan.io/tx/0xe775b488c77cbaa5141fc5033a96f9aac7e5d10800dd65b8207285de573fe01a) |
+| Role config batch: `NYAYA_FLEET_MANAGER` role (max 1 wallet), fleet key added, sign/execute grants | [`0x8c553218…8053`](https://sepolia.etherscan.io/tx/0x8c55321855f13898b4295f8efadb3dc8a3bf66c2a52e9f020cbd63408c518053) |
+| ENS: account gets REGISTRAR on our UserRegistry | [`0xac067973…6d2b`](https://sepolia.etherscan.io/tx/0xac067973260a82e7079c086065aa2cbef896676a0d71f0674e1237f120c26d2b) |
+| ENS: `status` / `strategy` text roles on juror-a/b/c | 6 txs in `configure.textGrants` |
+| **ALLOWED**: fleet manager signs, broadcaster submits `setText(juror-a.nyaya.eth, "status", "retired")`. Inner record #4 COMPLETED, reads back "retired" | [`0x4eddfaf9…862a`](https://sepolia.etherscan.io/tx/0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a) |
+| **REJECTED**: same signer, `ETHRegistry.setResolver(nyaya.eth, account)`. Reverted `ResourceNotFound(0xbc7b6d62…)`: no schema, so denied by default | [`0x58009680…b320`](https://sepolia.etherscan.io/tx/0x580096803205cea7f47e04779995d8414121fa786fccdf49fa44c4cba5b9b320) |
+| **REJECTED**: same signer, its allowed `register` selector aimed at the `.eth` ETHRegistry to take `nyaya.eth`. Reverted `TargetNotWhitelisted(0xBDC8…F0E2, 0x85f3e643)` | [`0xa7a29b99…fa0d`](https://sepolia.etherscan.io/tx/0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d) |
+
+Readiness check after the policy: both flows OPEN. The account holds 0 roles on `nyaya.eth` itself and 0 resolver root roles; its UserRegistry root roles are exactly REGISTRAR.
+
+Disclosure: the first allowed test write ([`0x57502000…19e6`](https://sepolia.etherscan.io/tx/0x5750200e6a73d856760c7fcb13b2b30f4afa54d3be8a3d280b1999f5150319e6)) set juror-a's status to `"active"`, which came from a script default. juror-a is retired. It was corrected one block later by the governed write above. The script now has no default and refuses any status that differs from `backend/src/config/fleet.json`.
+
+SDK issue found: `@bloxchain/sdk@2.0.2` exports `ROLES.*` as hex-of-the-hex-string (66 bytes, e.g. `0x307834613230…`), and viem rejects that as bytes32. `BROADCASTER_ROLE` is recomputed as `keccak256("BROADCASTER_ROLE")` and asserted equal to `EngineBlox.BROADCASTER_ROLE`.
