@@ -94,7 +94,7 @@ router.get('/', async (req, res) => {
         bounty: Number(caseData.bounty) / 1e8, // HBAR has 8 decimals
         startsAt: new Date(Number(caseData.commitDeadline) * 1000).toISOString(),
         resolvesAt: new Date(Number(caseData.resolutionTime) * 1000).toISOString(),
-        totalStaked: Number(caseData.bounty) / 1e8, // mapped to bounty for UI
+        bountyHbar: Number(caseData.bounty) / 1e8, // the case bounty (juror stakes are per-commitment, see /court/cases/:id)
         outcome: Number(caseData.outcome), // 0: None, 1: No, 2: Yes
       });
     }
@@ -148,7 +148,7 @@ router.get('/:id', async (req, res) => {
       bounty: Number(caseData.bounty) / 1e8,
       startsAt: new Date(Number(caseData.commitDeadline) * 1000).toISOString(),
       resolvesAt: new Date(Number(caseData.resolutionTime) * 1000).toISOString(),
-      totalStaked: Number(caseData.bounty) / 1e8,
+      bountyHbar: Number(caseData.bounty) / 1e8,
       outcome: Number(caseData.outcome),
       jurors: txHashes.jurors,
       submitOutcomeTx: txHashes.submitOutcomeTx,

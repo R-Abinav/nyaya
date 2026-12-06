@@ -97,7 +97,11 @@ function PricingStrip() {
           </span>
         )}
       </span>
-      <span className="ml-auto text-ink-3">Prices follow the Court's live balance, read from the Hedera mirror node.</span>
+      {pricing && !('error' in pricing) && court && 'balanceTinybar' in court ? (
+        <span className="ml-auto text-ink-3">Prices follow the Court's live balance, read from the Hedera mirror node.</span>
+      ) : !(ledger.loading && !ledger.data) && !(health.loading && !health.data) ? (
+        <span className="ml-auto text-pending">Live pricing is not available right now, so no fee can be quoted from the Court's balance.</span>
+      ) : null}
     </div>
   );
 }

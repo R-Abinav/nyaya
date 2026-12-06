@@ -3,7 +3,8 @@
 // availability, nyaya.eth on Sepolia). Nothing is supplied locally.
 import type { Polled } from '../lib/court';
 import type { FleetAudit, FleetAuditJuror, FleetJuror } from '../types';
-import { AccountLink, ExtLink, Hbar, Skeleton, StatusPill, describeError, type PillTone } from './kit';
+import { explorerUrl, shortHash } from '../lib/format';
+import { AccountLink, DefList, ExtLink, Hbar, Panel, Skeleton, StatusPill, TxLink, describeError, type PillTone } from './kit';
 
 /** Decimal HBAR string from the mirror node ("0.20422274") to an exact tinybar string, without floats. */
 export function hbarToTinybar(hbar: string | null | undefined): string | null {
@@ -139,7 +140,7 @@ export function JurorFleetFacts({
           </p>
         )}
       </div>
-      {auditJuror && auditJuror.keysAvailable === false && (
+      {auditJuror && auditJuror.keysAvailable === false && fleetJuror?.status !== 'retired' && (
         <p role="status" className="flex items-start gap-2 rounded border border-pending/50 bg-pending/[0.06] px-3 py-2 text-micro text-pending">
           <span aria-hidden>◐</span>
           <span>Keys unavailable on this server: this juror cannot investigate, commit or reveal until its keys are restored or it is retired.</span>
@@ -160,4 +161,159 @@ export function personaWithoutName(persona: string, name: string): string {
   if (!name || !p.toLowerCase().startsWith(name.toLowerCase())) return p;
   const rest = p.slice(name.length).replace(/^\s*[—–:,-]\s*/, '');
   return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : p;
+}
+
+// ─── ENS records (Sepolia) ──────────────────────────────────────────────────
+
+/** What each Sepolia tx key in GET /fleet `txs` did, per backend/src/services/fleet (spawn, ens-recover,
+ *  retire/promote). Unknown keys are shown by their raw key name, never guessed. */
+const ENS_TX_LABEL: Record<string, string> = {
+  ensSubname: 'subname registered',
+  ensRecords: 'records written (status, persona, strategy, generation, parent, agent context)',
+  'eac.profile': "EAC grant: juror key may write its own 'profile' record",
+  'eac.strategy': "EAC grant: juror key may write its own 'strategy' record",
+  erc8004: 'ERC-8004 agent registration',
+  'ensRecover.subname': 'subname re-registered (ens-recover)',
+  'ensRecover.records': 'records rewritten (ens-recover)',
+};
+
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
+
+/** Full UTC date with the year (expiries are a year out, so "Dec 6" alone would mislead). */
+function utcFull(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+function daysLeft(iso: string): number | null {
+  const t = new Date(iso).getTime();
+  return Number.isNaN(t) ? null : Math.floor((t - Date.now()) / 86_400_000);
+}
+
+function ensTxLabel(key: string): string {
+  if (ENS_TX_LABEL[key]) return ENS_TX_LABEL[key];
+  const status = key.match(/^ensStatus:(.+)$/);
+  if (status) return `'status' record set to ${status[1]}`;
+  const eac = key.match(/^(?:ensRecover\.)?eac\.(.+)$/);
+  if (eac) return `EAC grant: juror key may write its own '${eac[1]}' record`;
+  return key;
+}
+
+/** Sepolia txs from a fleet entry. Entries whose "hash" is not a tx hash (e.g. a recorded timestamp) are left out. */
+function sepoliaTxs(txs: Record<string, unknown> | undefined): Array<{ key: string; hash: string }> {
+  if (!txs) return [];
+  const out: Array<{ key: string; hash: string }> = [];
+  for (const [key, v] of Object.entries(txs)) {
+    const t = v as { hash?: unknown; chain?: unknown } | null;
+    if (t && typeof t === 'object' && t.chain === 'sepolia' && typeof t.hash === 'string' && TX_HASH.test(t.hash)) out.push({ key, hash: t.hash });
+  }
+  return out;
+}
+
+/** A juror's ENS name on Sepolia: live registration state from GET /fleet/audit (sepolia.subnames) and the
+ *  record-writing txs from GET /fleet. The API does not return record values, so none are shown: the ENS app
+ *  link reads them live. */
+export function EnsRecordsPanel({
+  jurorId,
+  name,
+  fleetJuror,
+  fleet,
+  audit,
+}: {
+  jurorId: string;
+  name: string | null | undefined;
+  fleetJuror: FleetJuror | undefined;
+  fleet: Polled<unknown>;
+  audit: Polled<FleetAudit>;
+}) {
+  const sub = audit.data?.sepolia?.subnames?.[jurorId];
+  const parent = audit.data?.sepolia?.parent;
+  const txs = sepoliaTxs(fleetJuror?.txs);
+  const recoveredAt = (fleetJuror?.txs?.['ensRecover.at'] as { hash?: unknown } | undefined)?.hash;
+  const appUrl = name ? `https://sepolia.app.ens.domains/${name}` : null;
+
+  return (
+    <Panel
+      pad={false}
+      title="ENS records (Sepolia)"
+      aside={appUrl ? <ExtLink href={appUrl}>open in the ENS app</ExtLink> : undefined}
+    >
+      <div className="px-6 py-2">
+        {!name ? (
+          <p className="py-2 text-micro text-ink-3">This juror has no ENS name in the fleet registry.</p>
+        ) : (
+          <DefList
+            labelWidth="w-32"
+            rows={[
+              ['Name', appUrl ? <ExtLink href={appUrl} className="font-mono">{name}</ExtLink> : name],
+              [
+                'Status',
+                sub ? (
+                  <span className="inline-flex items-center gap-2">
+                    <StatusPill tone={sub.registered ? 'accent' : 'pending'}>{sub.status}</StatusPill>
+                    {parent && !parent.registered && <span className="text-micro text-pending">parent {parent.name ?? ''} is {parent.status}: the name does not resolve</span>}
+                  </span>
+                ) : audit.loading && !audit.data ? (
+                  <Skeleton className="h-4 w-24" />
+                ) : (
+                  <span className="text-micro text-slashed">
+                    {audit.error ? `not read: ${describeError(audit.error, 'fleet audit').detail}` : 'not returned by GET /fleet/audit'}
+                  </span>
+                ),
+              ],
+              !sub ? null : [
+                'Expires',
+                sub.expiresAt ? (
+                  <span>
+                    {utcFull(sub.expiresAt)}
+                    {(() => {
+                      const d = daysLeft(sub.expiresAt);
+                      return d === null ? null : <span className={d < 0 ? 'text-slashed' : 'text-ink-3'}> · {d < 0 ? `expired ${-d} days ago` : `${d} days left`}</span>;
+                    })()}
+                    {parent?.expiresAt && parent.expiresAt !== sub.expiresAt ? <span className="text-ink-3"> · parent {parent.name} {utcFull(parent.expiresAt)}</span> : ''}
+                  </span>
+                ) : <span className="text-ink-3">no expiry returned</span>,
+              ],
+              sub?.latestOwner
+                ? ['Owner', <ExtLink href={explorerUrl('sepolia-address', sub.latestOwner)} className="font-mono" title={`${sub.latestOwner} on Sepolia Etherscan`}>{shortHash(sub.latestOwner, 6, 4)}</ExtLink>]
+                : null,
+              typeof sub?.resolver === 'string'
+                ? [
+                    'Resolver',
+                    <span>
+                      <ExtLink href={explorerUrl('sepolia-address', sub.resolver)} className="font-mono" title={`${sub.resolver} on Sepolia Etherscan`}>{shortHash(sub.resolver, 6, 4)}</ExtLink>
+                      {typeof sub.resolverIsOurs === 'boolean' && <span className={`ml-2 text-micro ${sub.resolverIsOurs ? 'text-ink-3' : 'text-pending'}`}>{sub.resolverIsOurs ? "Nyaya's resolver" : 'not the Nyaya resolver'}</span>}
+                    </span>,
+                  ]
+                : null,
+              fleetJuror?.erc8004AgentId ? ['ERC-8004 id', <span>agent #{fleetJuror.erc8004AgentId}</span>] : null,
+              [
+                'Record txs',
+                txs.length ? (
+                  <ul className="flex flex-col gap-1">
+                    {txs.map(t => (
+                      <li key={t.key} className="flex flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="font-sans text-micro text-ink-2">{ensTxLabel(t.key)}</span>
+                        <TxLink hash={t.hash} chain="sepolia" />
+                      </li>
+                    ))}
+                    {typeof recoveredAt === 'string' && !TX_HASH.test(recoveredAt) && !Number.isNaN(Date.parse(recoveredAt)) && (
+                      <li className="font-sans text-micro text-ink-3">ens-recover ran {utcFull(recoveredAt)}</li>
+                    )}
+                  </ul>
+                ) : fleet.loading && !fleet.data ? (
+                  <Skeleton className="h-4 w-40" />
+                ) : (
+                  <span className="text-micro text-ink-3">{fleet.error ? 'fleet registry unavailable' : 'no Sepolia txs recorded for this juror'}</span>
+                ),
+              ],
+            ]}
+          />
+        )}
+        <p className="border-t border-line py-3 text-micro text-ink-3">
+          Record values are not returned by this API; the ENS app reads them live from Sepolia. Each tx above is the write that set them.
+        </p>
+      </div>
+    </Panel>
+  );
 }

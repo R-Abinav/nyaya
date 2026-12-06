@@ -40,6 +40,11 @@ export function JurorsPage() {
 
   if (error) return <ErrorState message={error} onRetry={reload} />;
 
+  // Serving jurors first (active, then probation), retired last. Order only; nothing is hidden.
+  const STATUS_RANK: Record<string, number> = { active: 0, probation: 1, retired: 2 };
+  const rank = (id: string) => STATUS_RANK[fleet.data?.jurors.find(f => f.id === id)?.status ?? ''] ?? 1;
+  const orderedJurors = [...jurors].sort((a, b) => rank(a.id) - rank(b.id));
+
   return (
     <motion.div initial="hidden" animate="show" variants={stagger} className="pb-32 pt-12">
       <motion.div variants={reveal} className="mb-16 max-w-3xl">
@@ -57,13 +62,14 @@ export function JurorsPage() {
       </motion.div>
 
       <div className="grid gap-6 md:grid-cols-3">
-        {jurors.map(juror => {
-          const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : 0;
+        {orderedJurors.map(juror => {
+          const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : null;
           const returnBps = Number(juror.cumulativeReturnBps);
           const isUp = returnBps >= 0;
           const fj = fleet.data?.jurors.find(f => f.id === juror.id);
           const aj = audit.data?.jurors.find(a => a.id === juror.id);
           const tr = fj?.trackRecord;
+          const noGradedCases = juror.casesJudged === 0 && (tr?.casesGraded ?? 0) === 0;
           return (
             <motion.div
               key={juror.id}
@@ -75,9 +81,13 @@ export function JurorsPage() {
               <Link to={`/jurors/${juror.id}`} className="group">
                 <div className="flex items-baseline justify-between gap-2">
                   <h2 className="font-serif text-2xl text-ink group-hover:text-accent transition-colors">{juror.name}</h2>
-                  <span className={`text-sm font-medium tabular-nums ${isUp ? 'text-correct' : 'text-incorrect'}`}>
-                    {isUp ? '+' : ''}{returnPct(juror.cumulativeReturnBps).toFixed(2)}%
-                  </span>
+                  {noGradedCases ? (
+                    <span className="text-xs text-muted-fg">no graded cases</span>
+                  ) : (
+                    <span className={`text-sm font-medium tabular-nums ${isUp ? 'text-correct' : 'text-incorrect'}`}>
+                      {isUp ? '+' : ''}{returnPct(juror.cumulativeReturnBps).toFixed(2)}%
+                    </span>
+                  )}
                 </div>
               </Link>
               <div className="mt-2 flex flex-wrap items-center gap-3 text-micro">
@@ -93,7 +103,11 @@ export function JurorsPage() {
               <div className="mt-6 flex items-end justify-between border-t border-line pt-4">
                 <div>
                   <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1">Price</p>
-                  <TickingPrice value={priceHbar} format={formatHbar} className="font-serif text-2xl text-ink" />
+                  {priceHbar !== null ? (
+                    <TickingPrice value={priceHbar} format={formatHbar} className="font-serif text-2xl text-ink" />
+                  ) : (
+                    <p className="text-sm text-muted-fg">no share token</p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1">{tr ? 'Graded on-chain' : 'Cases judged'}</p>
@@ -108,7 +122,7 @@ export function JurorsPage() {
               </div>
 
               <div className="mt-5">
-                <BuySharesPanel juror={juror} chainConfig={chainConfig} />
+                <BuySharesPanel juror={juror} chainConfig={chainConfig} fleetJuror={fj} probationCases={fleet.data?.rules.probationCases} />
               </div>
             </motion.div>
           );

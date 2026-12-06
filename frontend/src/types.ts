@@ -31,7 +31,7 @@ export interface Case {
   startsAt: string;     // commitDeadline
   resolvesAt: string;   // resolutionTime
   bounty: number;       // in HBAR
-  totalStaked: number;  // alias for bounty in UI for now
+  bountyHbar: number;   // the case bounty in HBAR (stakes are per commitment)
   outcome: number;      // 0: None, 1: No, 2: Yes
   jurors?: CaseJurorParticipation[];
   submitOutcomeTx?: string | null;

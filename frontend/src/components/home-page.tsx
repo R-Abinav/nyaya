@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useChainCases, useChainConfigQ, useCourtLedger, useFleet, useFleetAudit, useHealth, useJurorList, useNow, type LedgerEntry, type LedgerResponse } from '../lib/court';
+import { useChainCases, useChainConfigQ, useCourtLedger, useFleet, useFleetAudit, useHealth, useJurorList, useNow, runnerErrorIsStale, runnerErrorText, type LedgerEntry, type LedgerResponse } from '../lib/court';
 import { ensExpiredText, ensParentState } from './fleet';
 import { chainCaseStage } from './case-status';
 import { explorerUrl, timeAgo } from '../lib/format';
@@ -19,6 +19,16 @@ function RunnerStatus() {
   if (health.loading && !health.data) return <span className="font-mono text-micro text-ink-3">checking the case runner…</span>;
   if (!health.data) return <LiveDot state="offline">API unreachable</LiveDot>;
   const r = health.data.runner;
+  // runner.lastError is {scope, message, at}; it stays set after the runner recovers, so an old one is shown
+  // muted as history, never as a reason for "Degraded".
+  const lastErr = runnerErrorText(r.lastError);
+  const lastErrAt = r.lastError && typeof r.lastError === 'object' ? r.lastError.at : undefined;
+  const lastErrStale = runnerErrorIsStale(r.lastError, r.lastTickAt, now);
+  const lastErrLine = lastErr ? (
+    <span className={`max-w-[44ch] truncate text-right font-mono text-micro ${lastErrStale ? 'text-ink-3' : 'text-pending'}`} title={lastErr}>
+      {lastErrStale ? 'earlier runner error' : 'runner error'}{lastErrAt ? ` ${timeAgo(lastErrAt, now)}` : ''}: {lastErr}
+    </span>
+  ) : null;
   // /health answers ok:false when a part of the stack is down or unconfigured: never show a green LIVE then.
   if (!health.data.ok) {
     const reasons: string[] = [];
@@ -27,7 +37,7 @@ function RunnerStatus() {
     if (!health.data.topics?.ledger) reasons.push('HCS ledger topic not configured');
     if (!health.data.topics?.verdicts) reasons.push('HCS verdict topic not configured');
     if (!r.running) reasons.push(`runner: ${r.error ?? 'not running'}`);
-    if (r.lastError) reasons.push(`runner error: ${r.lastError}`);
+    if (lastErr && !lastErrStale) reasons.push(`runner error: ${lastErr}`);
     const reason = reasons.length ? reasons.join(' · ') : '/health returned ok: false with no reason';
     return (
       <span className="flex max-w-[44ch] flex-col items-end gap-1 text-right" title={reason}>
@@ -36,14 +46,18 @@ function RunnerStatus() {
           {r.running && <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `runner tick ${timeAgo(r.lastTickAt, now)}` : 'runner polling'}</span>}
         </span>
         <span className="font-mono text-micro text-pending">{reason}</span>
+        {lastErrStale && lastErrLine}
       </span>
     );
   }
   if (r.running) {
     return (
-      <span className="flex items-center gap-3">
-        <LiveDot state="live" />
-        <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `runner tick ${timeAgo(r.lastTickAt, now)}` : 'runner polling'}</span>
+      <span className="flex flex-col items-end gap-1">
+        <span className="flex items-center gap-3">
+          <LiveDot state="live" />
+          <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `runner tick ${timeAgo(r.lastTickAt, now)}` : 'runner polling'}</span>
+        </span>
+        {lastErrLine}
       </span>
     );
   }
@@ -103,6 +117,10 @@ export function HomePage() {
   const fleetJurors = fleet.data?.jurors;
   const hasStatus = Boolean(fleetJurors);
   const serving = fleetJurors?.filter(j => j.status === 'active' || j.status === 'probation').length ?? 0;
+  const onProbation = fleetJurors?.filter(j => j.status === 'probation').length ?? 0;
+  const retired = fleetJurors?.filter(j => j.status === 'retired').length ?? 0;
+  // operableJurors (GET /fleet/audit) = active/probation jurors whose keys this server holds: the ones that can act.
+  const operable = audit.data?.operableJurors;
   const ensParent = ensParentOf((fleetJurors ?? js).map(j => j.ensName));
   const ensState = ensParentState(audit.data);
   const withShares = js.filter(j => j.sharePrice.registered).length;
@@ -173,17 +191,32 @@ export function HomePage() {
           source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
         />
         <StatTile
-          label={hasStatus ? 'Active in registry' : 'Registered jurors'}
+          label={hasStatus ? 'Serving jurors' : 'Registered jurors'}
           loading={!jurors.data && !fleet.data && (jurors.loading || fleet.loading || !jurors.error)}
           slow={jurors.slow}
           error={jurors.error}
           onRetry={jurors.reload}
-          value={fleetJurors ? serving : jurors.data ? js.length : undefined}
+          value={
+            fleetJurors ? (
+              <>
+                {serving}
+                {operable !== undefined ? (
+                  <span title="active or probation jurors whose keys this server holds (GET /fleet/audit operableJurors)" className={`ml-2 text-ui ${operable === 0 ? 'text-slashed' : operable < serving ? 'text-pending' : 'text-ink-3'}`}>
+                    {operable === 0 ? 'none can act' : `${operable} can act`}
+                  </span>
+                ) : audit.loading ? (
+                  <span className="ml-2 text-ui text-ink-3">checking keys…</span>
+                ) : null}
+              </>
+            ) : jurors.data ? js.length : undefined
+          }
           sub={
             <>
-              {fleetJurors ? `${fleetJurors.length} registered` : `${js.length} registered`}
-              {audit.data ? (
-                <span className={audit.data.operableJurors < serving ? 'text-pending' : ''}> · {audit.data.operableJurors} operable (with keys)</span>
+              {fleetJurors
+                ? `active + probation${onProbation ? ` (${onProbation} on probation)` : ''} · ${retired} retired · ${fleetJurors.length} registered`
+                : `${js.length} registered`}
+              {audit.data && !fleetJurors ? (
+                <span className={audit.data.operableJurors < js.length ? 'text-pending' : ''}> · {audit.data.operableJurors} operable (keys on this server)</span>
               ) : audit.error ? (
                 <span className="text-slashed"> · operable count unknown (audit failed)</span>
               ) : null}

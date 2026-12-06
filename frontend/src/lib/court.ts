@@ -172,12 +172,35 @@ export interface HealthResponse {
     lastTickAt?: string | null;
     activeCases?: number;
     error?: string;
-    lastError?: string | null;
+    /** Last runner failure, kept until replaced: may be older than the last successful tick (see runnerErrorIsStale). */
+    lastError?: RunnerError | null;
     jurorTasksRunning?: number;
     casesInFlight?: Array<{ caseId: string; caseType?: string; status?: string; lastError?: string | null }>;
   };
   topics: { ledger: string | null; verdicts: string | null };
   llm?: Array<{ provider: string; model: string; configured: boolean; dropped: unknown }>;
+}
+
+/** Shape of runner.lastError in GET /health (backend caseRunner). Older builds sent a bare string. */
+export interface RunnerError { scope?: string; message: string; at?: string }
+
+/** The message of a runner error, whatever shape it arrives in. Never "[object Object]". */
+export function runnerErrorText(e: RunnerError | string | null | undefined): string | null {
+  if (!e) return null;
+  if (typeof e === 'string') return e;
+  const msg = typeof e.message === 'string' && e.message ? e.message : JSON.stringify(e);
+  return e.scope ? `${e.scope}: ${msg}` : msg;
+}
+
+/** A runner error is stale (no longer a reason for "Degraded") when it is older than 15 minutes, or when the
+ *  runner has completed a tick more than 5 minutes after it. An error with no timestamp is never stale. */
+export function runnerErrorIsStale(e: RunnerError | string | null | undefined, lastTickAt: string | null | undefined, now: number): boolean {
+  if (!e || typeof e === 'string' || !e.at) return false;
+  const at = new Date(e.at).getTime();
+  if (!Number.isFinite(at)) return false;
+  if (now - at > 15 * 60_000) return true;
+  const tick = lastTickAt ? new Date(lastTickAt).getTime() : NaN;
+  return Number.isFinite(tick) && tick - at > 5 * 60_000;
 }
 
 // ─── Generic polled GET ─────────────────────────────────────────────────────

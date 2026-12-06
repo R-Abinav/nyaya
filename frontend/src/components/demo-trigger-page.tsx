@@ -42,8 +42,8 @@ export function DemoTriggerPage() {
           Admin — not part of the app
         </p>
         <p className="mt-1 text-xs text-muted-fg">
-          Triggers a real sequence of on-chain transactions against a fresh testnet case. This is an
-          operator tool, kept structurally separate from the real product surface above.
+          Opens a fresh case on Hedera testnet and runs it end to end with real transactions: investigation,
+          commit, reveal, outcome and settlement. This is an operator tool, kept separate from the public pages.
         </p>
       </div>
 
@@ -68,7 +68,7 @@ export function DemoTriggerPage() {
           onClick={() => void start()}
           disabled={starting || !adminKey || (job !== null && job.phase !== 'settled' && job.phase !== 'failed')}
         >
-          {starting ? 'Starting…' : 'Run real demo case'}
+          {starting ? 'Starting…' : 'Run a real case (admin)'}
         </Button>
 
         {error && <p className="mt-3 text-xs text-incorrect">{error}</p>}

@@ -220,10 +220,30 @@ function CaseSkeleton({ slow }: { slow: boolean }) {
   );
 }
 
+/** Case ids on NyayaResolver are positive integers. Anything else is rejected before any request. */
+const CASE_ID_RE = /^[1-9]\d*$/;
+
 export function CaseDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const q = useCourtCase(id);
+  const validId = CASE_ID_RE.test(id);
+  const q = useCourtCase(validId ? id : '');
   const now = useNow(1000);
+
+  if (!validId) {
+    return (
+      <div>
+        <Link to="/cases" className="mb-6 inline-flex items-center gap-1.5 text-ui text-ink-3 transition-colors hover:text-ink">
+          <span aria-hidden>←</span> Cases
+        </Link>
+        <div role="alert" className="rounded-md border border-line bg-surface px-6 py-5">
+          <p className="font-serif text-h3 text-ink">“{id}” is not a valid case id</p>
+          <p className="mt-1 text-body text-ink-2">
+            Case ids on NyayaResolver are whole numbers starting at 1, as in /cases/1. <Link to="/cases" className="link-ext">See every case</Link>.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -299,6 +319,11 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
 
   const committed = c.jurors.filter(j => j.committed);
   const revealed = c.jurors.filter(j => j.revealed);
+  // The reveal window closes at the resolution time. After that, a committed juror with no reveal did not
+  // reveal (slashed once the case settles), it is no longer "hidden until reveal".
+  const revealClosed = resolveMs <= 0;
+  const settled = c.status === 'settled';
+  const noReveal = (j: CaseJuror) => j.committed && !j.revealed && revealClosed && !cancelled;
   const investigators = c.jurors.filter(j => j.evidenceCalls.length > 0 || j.declined);
   const totalSpend = c.jurors.reduce((a, j) => a + j.evidenceCalls.reduce((s, e) => s + BigInt(e.costTinybar || '0'), 0n), 0n);
   const questionMissing = !c.question;
@@ -309,6 +334,10 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
     .filter(([k, v]) => /error$/i.test(k) && typeof v === 'string' && v)
     .map(([k, v]) => `${k}: ${v as string}`);
   const outcomeMissingText = `NyayaResolver marks this case ${c.status}, but the API returned no OutcomeSubmitted event for it, so the reported outcome and its submit tx are not available here.${backendErrors.length ? ` Backend: ${backendErrors.join('; ')}` : ''}`;
+  // Detected from data, never from the case id: no resolution params and an outcome evidence file that is the
+  // same CID a juror revealed means the outcome was not produced by a separate re-checkable resolution run.
+  const outcomeCid = c.outcome?.evidenceCid;
+  const outcomeReusesJurorEvidence = !c.params && !!outcomeCid && c.jurors.some(j => j.evidenceCid === outcomeCid);
   const registry = jurorsQ.data?.jurors ?? [];
   const jurorPageId = (addr: string) => registry.find(r => r.address.toLowerCase() === addr.toLowerCase())?.id;
 
@@ -419,7 +448,17 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                     <li key={j.address} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-6">
                       {jurorName(j, audit)}
                       <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
-                      <span className="font-mono text-micro text-pending">{j.revealed ? 'revealed below' : '◐ hidden until reveal'}</span>
+                      {j.revealed ? (
+                        <span className="font-mono text-micro text-ink-3">revealed below</span>
+                      ) : noReveal(j) ? (
+                        <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`} title="The reveal window closed at the resolution time without a reveal from this juror.">
+                          {settled ? '✕ did not reveal · slashed' : '○ did not reveal'}
+                        </span>
+                      ) : cancelled ? (
+                        <span className="font-mono text-micro text-ink-3">not revealed · refunded</span>
+                      ) : (
+                        <span className="font-mono text-micro text-pending">◐ hidden until reveal</span>
+                      )}
                       <TxLink hash={j.commitTx} label="commit tx" />
                     </li>
                   ))}
@@ -428,6 +467,12 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
             </Step>
 
             <Step state={stepState(3)} title="Revealed" right={revealed.length > 0 ? <span>{revealed.length} of {committed.length} revealed</span> : undefined}>
+              {revealed.length > 0 && committed.some(noReveal) && (
+                <p className="mb-2 text-micro text-ink-3">
+                  The reveal window closed at the resolution time. {committed.filter(noReveal).length} committed juror{committed.filter(noReveal).length === 1 ? '' : 's'} did not reveal
+                  {settled ? ', so that stake was slashed at settlement.' : '. If the case settles, an unrevealed stake is slashed; if it is cancelled instead, every stake is refunded.'}
+                </p>
+              )}
               {revealed.length === 0 ? (
                 <p className="text-micro text-ink-3">{committed.length > 0 ? (resolveMs <= 0 ? `The reveal window closed at the resolution time; none of the ${committed.length} committed juror${committed.length === 1 ? '' : 's'} revealed.` : 'Waiting for committed jurors to reveal.') : resolveMs <= 0 ? 'No commitments, so nothing was revealed.' : 'Nothing to reveal yet.'}</p>
               ) : (
@@ -477,6 +522,12 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   <span className="text-micro text-ink-3">{c.outcome.label}</span>
                   <TxLink hash={c.outcome.submitTx} label="submitOutcome tx" />
                   {c.outcome.evidenceCid && <Evidence cid={c.outcome.evidenceCid} />}
+                  {outcomeReusesJurorEvidence && (
+                    <p className="mt-2 w-full rounded border border-line bg-canvas px-3 py-2 text-micro text-ink-3">
+                      Outcome evidence file is the same as the juror's evidence file
+                      {preEvent ? '; this was an ETHOnline payout test case.' : ', and the case has no resolution params, so the outcome cannot be re-checked by a public script.'}
+                    </p>
+                  )}
                 </div>
               ) : outcomeMissing ? (
                 <p className="text-micro text-pending">Outcome not available. {outcomeMissingText}</p>
@@ -524,6 +575,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
               <>
                 <p className="mt-2 font-mono text-stat-xl uppercase text-ink">{c.outcome.ruling}</p>
                 <p className="mt-1 text-micro text-ink-3">{c.outcome.label}</p>
+                {outcomeReusesJurorEvidence && <p className="mt-2 text-micro text-ink-3">No resolution params; outcome evidence is the juror's own file (see timeline).</p>}
               </>
             ) : cancelled ? (
               <p className="mt-2 text-body text-neutral">None. Case cancelled.</p>
@@ -558,7 +610,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   return (
                     <li key={j.address} className="flex items-center justify-between gap-3 px-6 py-3">
                       {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false)}</Link> : jurorName(j, audit)}
-                      {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
+                      {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : noReveal(j) ? <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`}>{settled ? '✕ no reveal' : '○ did not reveal'}</span> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
                     </li>
                   );
                 })}

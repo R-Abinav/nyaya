@@ -99,6 +99,9 @@ router.get('/health', async (req, res) => {
 // --- /court/quote -------------------------------------------------------------------------------------------
 
 router.post('/court/quote', async (req, res) => {
+  // Input first: a bad request is a 400 whatever the Court's configuration.
+  const rawQuestion = req.body && typeof req.body.question === 'string' ? req.body.question.trim() : '';
+  if (!rawQuestion) return res.status(400).json({ error: 'bad_request', reason: 'Send {"question": "<a question a public script can re-check>"}.' });
   let pricing;
   try {
     pricing = await currentPricing();

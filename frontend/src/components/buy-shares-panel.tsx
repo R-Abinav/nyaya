@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { JurorMarket, ChainConfig } from '../types';
+import type { JurorMarket, ChainConfig, FleetJuror } from '../types';
 import { formatUnits, parseUnits } from 'viem';
 import { useBuyShares, useSellShares, useShareBalance } from '../lib/hooks';
 import { HEDERA_CHAIN_ID } from '../lib/chains';
@@ -16,7 +16,19 @@ import { TxHashLink } from './tx-hash-link';
  * Shows the real gap between submit and confirmation, and a specific message for the compliance-block
  * revert, per the four UX requirements this was built against.
  */
-export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; chainConfig: ChainConfig | undefined }) {
+export function BuySharesPanel({
+  juror,
+  chainConfig,
+  fleetJuror,
+  probationCases,
+}: {
+  juror: JurorMarket;
+  chainConfig: ChainConfig | undefined;
+  /** Registry entry from GET /fleet: status and on-chain graded count, used to explain a missing token honestly. */
+  fleetJuror?: FleetJuror;
+  /** GET /fleet rules.probationCases: graded cases a probation juror needs before it can be promoted. */
+  probationCases?: number;
+}) {
   const { isConnected, isWrongNetwork, connect, switchToHedera, isSwitching } = useWallet();
   const marketAddress = chainConfig?.contracts.JurorShareMarket ?? undefined;
   const { buy, phase, error, isComplianceBlock, hash, reset } = useBuyShares(marketAddress);
@@ -29,9 +41,35 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
     ? (tradeValue / priceHbar).toFixed(2)
     : null;
 
+  const status = fleetJuror?.status;
   if (!juror.sharePrice.registered) {
-    return <p className="text-sm text-muted-fg">No share token registered for this juror yet.</p>;
+    const graded = fleetJuror?.trackRecord?.casesGraded;
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border border-dashed border-line p-4">
+        <p className="text-sm font-medium text-ink">No share token: nothing to buy</p>
+        {status === 'probation' ? (
+          <p className="text-xs text-muted-fg">
+            This juror is on probation. It has no ATS share token, so its shares can't be bought or sold.
+            {probationCases !== undefined && (
+              <> Probation ends after {probationCases} graded case{probationCases === 1 ? '' : 's'}{graded !== undefined ? ` (${graded} so far, read from NyayaResolver)` : ''}.</>
+            )}{' '}
+            A token is issued only after that, as a separate operator step, not automatically.
+          </p>
+        ) : status === 'retired' ? (
+          <p className="text-xs text-muted-fg">This juror is retired and never had a share token, so there is nothing to buy.</p>
+        ) : (
+          <p className="text-xs text-muted-fg">JurorShareMarket has no share token registered for this juror. Issuing one is a separate operator step.</p>
+        )}
+      </div>
+    );
   }
+
+  const retiredNote = status === 'retired' ? (
+    <p className="rounded-lg border border-line px-3 py-2 text-xs text-muted-fg">
+      Retired{fleetJuror?.retiredReason ? ` (${fleetJuror.retiredReason})` : ''}: this juror takes no new cases, so its return, and the price
+      that follows it, will not change from new verdicts.
+    </p>
+  ) : null;
 
   const venue = (
     <p className="text-xs text-muted-fg">
@@ -43,6 +81,7 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
   if (!isConnected) {
     return (
       <div className="flex flex-col gap-3">
+        {retiredNote}
         <Button onClick={() => void connect()} className="w-full">
           Connect wallet to trade shares
         </Button>
@@ -72,6 +111,7 @@ export function BuySharesPanel({ juror, chainConfig }: { juror: JurorMarket; cha
 
   return (
     <div className="flex flex-col gap-3">
+      {retiredNote}
       {venue}
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <Input

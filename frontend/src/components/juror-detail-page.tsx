@@ -8,7 +8,7 @@ import { JurorPipeline } from './agent-pipeline';
 import { ErrorState, Spinner, EmptyState } from './ui';
 import { useChainCases, useFleet, useFleetAudit, type Polled } from '../lib/court';
 import type { Case } from '../types';
-import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
+import { EnsExpiredNote, EnsName, EnsRecordsPanel, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
 
 function BackToJurors() {
   return (
@@ -98,9 +98,11 @@ export function JurorDetailPage() {
 
   const jurorCaseIds = [...new Set([...history.map(h => String(h.caseId)), ...(fj?.trackRecord?.gradedCaseIds ?? []).map(String)])].sort((a, b) => Number(a) - Number(b));
 
-  const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : 0;
+  const priceHbar = juror.sharePrice.priceTinybar ? Number(juror.sharePrice.priceTinybar) / 1e8 : null;
   const returnPct = Number(juror.cumulativeReturnBps) / 100;
   const isUp = returnPct >= 0;
+  // A juror with no graded case has no return yet: show that, not a "+0.00%" that reads like a result.
+  const noGradedCases = juror.casesJudged === 0 && (fj?.trackRecord?.casesGraded ?? 0) === 0;
 
   return (
     <motion.div initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.1 } } }} className="flex flex-col gap-8 pb-32 pt-8">
@@ -127,13 +129,21 @@ export function JurorDetailPage() {
           <div className="grid grid-cols-3 gap-4 border-y border-line py-5">
             <div>
               <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1.5">Price</p>
-              <TickingPrice value={priceHbar} format={formatHbar} className="font-serif text-2xl text-ink" />
+              {priceHbar !== null ? (
+                <TickingPrice value={priceHbar} format={formatHbar} className="font-serif text-2xl text-ink" />
+              ) : (
+                <p className="pt-1.5 text-sm text-muted-fg" title="JurorShareMarket has no share token registered for this juror">no share token</p>
+              )}
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1.5">Cumulative return</p>
-              <p className={`font-serif text-2xl tabular-nums ${isUp ? 'text-correct' : 'text-incorrect'}`}>
-                {isUp ? '+' : ''}{returnPct.toFixed(2)}%
-              </p>
+              {noGradedCases ? (
+                <p className="pt-1.5 text-sm text-muted-fg">no graded cases yet</p>
+              ) : (
+                <p className={`font-serif text-2xl tabular-nums ${isUp ? 'text-correct' : 'text-incorrect'}`}>
+                  {isUp ? '+' : ''}{returnPct.toFixed(2)}%
+                </p>
+              )}
             </div>
             <div>
               <p className="text-[10px] uppercase tracking-widest text-muted-fg mb-1.5">{fj?.trackRecord ? 'Graded on-chain' : 'Cases judged'}</p>
@@ -161,8 +171,12 @@ export function JurorDetailPage() {
 
         <div className="rounded-xl border border-line bg-panel p-6">
           <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-muted-fg">Buy shares</p>
-          <BuySharesPanel juror={juror} chainConfig={chainConfig} />
+          <BuySharesPanel juror={juror} chainConfig={chainConfig} fleetJuror={fj} probationCases={fleet.data?.rules.probationCases} />
         </div>
+      </motion.div>
+
+      <motion.div variants={reveal}>
+        <EnsRecordsPanel jurorId={juror.id} name={fj?.ensName ?? juror.ensName} fleetJuror={fj} fleet={fleet} audit={audit} />
       </motion.div>
 
       <motion.div variants={reveal}>
