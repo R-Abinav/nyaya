@@ -1,9 +1,9 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 11:45 IST
+Updated: 2026-12-06 13:50 IST
 
 ## Next up
-(iteration 62, 11:45 IST Dec 6 — keys STILL EMPTY)
-1. Frontend builder fixing E2E #2 findings (stalled consistency, pre-event era labels, inoperable badge, reasoning 404 state, pinata gateway, buy panel chain, hire rows, LIVE→degraded, 404 case page, ENS names in feeds). Then: build, fresh reviewer, smoke, commit.
+(iteration 88, 13:50 IST Dec 6 — keys STILL EMPTY, re-checked 13:45)
+1. E2E #2 frontend fixes: built (tsc + vite clean), smoke OK (case 10, /cases/9999 404 page; only console errors = Reown 403, HUMAN NEEDED #4). Fresh reviewer running → fix findings → commit + push.
 2. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
 3. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E pass #3, STATUS.
 
@@ -66,4 +66,4 @@ Updated: 2026-12-06 11:45 IST
 2. Nothing else needed yet.
 
 ## Cut (task — why — what README says)
-- (none yet)
+- P1-2 Bloxchain governed account — decided 14:15 IST: plan cut rule (not working by 3 pm); needs BLOX_BROADCASTER_PRIVATE_KEY + operator Sepolia access, neither present and human away until 17:30. Scripts (8b3ad76) kept, unrun. README Partner section + Limitations say 'cut, never run'; runbook selects Hedera + ENS only.

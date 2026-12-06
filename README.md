@@ -17,7 +17,7 @@
 | Evidence payments | Real x402 for `search_news` only. Every other tool used a dummy approval string | **Every evidence tool is real x402** via Blocky402 (7 routes in `x402HederaGateway.js`). `x402Gateway.js` and all dummy branches deleted |
 | LLMs | OpenRouter Nemotron free, one provider | **Free-tier fallback chain** OpenRouter, then Groq, then Gemini (`llmService.js`). The provider and model that answered are recorded per call and shown in the UI |
 | Case lifecycle | `runFullCase.js` plus resolver and relay scripts, run by hand | **Automatic case runner** (`backend/src/services/runner/`): scans `CaseOpened`, then investigate, commit, reveal, check, settle, relay. Restart-safe, state in Postgres |
-| Juror set | Three fixed jurors, hard-coded in `config/jurors.js` | **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/`): retire weak jurors, spawn strategy-mutated ones under `nyaya.eth` with ENSIP-25/26/31 records. Work in progress, see Limitations |
+| Juror set | Three fixed jurors, hard-coded in `config/jurors.js` | **Juror fleet** (`backend/src/config/fleet.json`, `backend/src/services/fleet/`): retire weak jurors, spawn strategy-mutated ones under `nyaya.eth` with ENSIP-25/26/31 records. Cut for this submission (never run on Sepolia), see Limitations |
 | Governance | Operator key only | **Bloxchain governed account** on Sepolia to hold fleet authority over `nyaya.eth` subnames (`packages/contracts/script/bloxchain/`). Work in progress, see Limitations |
 | UI | Jurors, Cases, My Positions, demo trigger | **Revamp**: Home with ledger counters, Hire the Court (`/hire`), Court ledger (`/ledger`), case timeline. Design spec in `docs/design/DESIGN.md` |
 | Outcome betting | Legacy betting routes and 50,000 seeded `AiAccount` balances still in the backend | **Removed** (commit `58dcd9d`). No seeded balances |
@@ -105,7 +105,7 @@ Status is stated honestly. "Pending" means the code exists but the testnet evide
 
 - `@bloxchain/contracts@2.0.0` and `@bloxchain/sdk@2.0.2` in `packages/contracts/package.json`. Official Sepolia addresses are read at runtime from the package's `official-deployed-addresses.json` (`script/bloxchain/bloxConfig.ts`).
 - Design: a `BasicAccount` clone from the official `BasicFactory` holds the EAC roles for juror subname management. The GuardController whitelist and RuntimeRBAC allow subname creation and juror records, and reject anything touching the parent `nyaya.eth`, the resolver, or the operator role.
-- Governed account deployment, one allowed and one rejected tx: pending.
+- **Not submitted for this prize.** The governed account was never deployed, and the allowed/rejected txs were never sent: the Sepolia keys didn't arrive before the plan's 3 pm IST cut-off. The scripts stay in the repo unrun. Nothing here claims an on-chain Bloxchain action.
 
 ## Architecture
 
@@ -166,10 +166,10 @@ Contract addresses are read at runtime from `packages/contracts/deployments/hede
 - **Free-tier LLMs get rate-limited.** If every provider in the chain fails, the juror declines to rule and the reason is logged. Court intake returns 503 `llm_unavailable`. No response is ever faked.
 - **Three case types only:** `rocket-launch`, `flight-delay`, `github-stars`.
 - **Testnet only** (Hedera testnet, Sepolia).
-- **Pending keys and on-chain evidence.** At the time of writing, the operator, Court, juror and LLM keys are not yet set. Until they are, the Court account, HCS topics, an outside-payer case, a runner-settled case, fleet retire/spawn, ENS records and the Bloxchain allowed/rejected txs have code but no testnet evidence. Each is marked pending above.
+- **Pending keys and on-chain evidence.** At the time of writing, the operator, Court, juror and LLM keys are not yet set. Until they are, the Court account, HCS topics, an outside-payer case, a runner-settled case, fleet retire/spawn, ENS records have code but no testnet evidence. (Bloxchain was cut, see below.) Each is marked pending above.
 - **`nyaya.eth` expired on Sepolia** (2026-10-10). The juror subnames do not resolve until the name is renewed.
 - **Juror fleet: code done, writes pending keys.** `node backend/scripts/fleet.js audit|retire|spawn|ens-recover|evaluate` plus read-only `GET /fleet`, `/fleet/evolution`, `/fleet/audit`. The audit reads live chain today. Retire/spawn need the operator key (ENS records, HCS events, funding). New jurors stay on probation (no share token) until 3 graded cases. Run fleet CLI writes while the backend relay is idle: both sign Sepolia txs with the operator key and don't share a nonce lock (the relay recovers from a clash, but it costs a retry).
-- **Bloxchain: scripts done, nothing deployed yet.** `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in `packages/contracts`. `GET /fleet/governance` reports `deployed: false` until real txs exist; it re-checks every recorded receipt on Sepolia.
+- **Bloxchain: cut (plan cut rule, 3 pm IST Dec 6). Scripts written, never run.** `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in `packages/contracts`. `GET /fleet/governance` reports `deployed: false` until real txs exist; it re-checks every recorded receipt on Sepolia.
 - **A crash mid-investigation can pay for evidence twice.** If the backend dies after a juror's x402 calls but before its decision is saved, the next attempt buys that evidence again (capped by `RUNNER_MAX_INVESTIGATION_ATTEMPTS`, default 2). The duplicate spend is real and shows on the ledger.
 - **Reverting writes are parked, not retried blindly.** Resolver writes are preflighted (`staticCall`); a revert parks the step with the decoded reason for `RUNNER_OPERATOR_PREFLIGHT_RETRY_SEC` (default 600 s). Sepolia relays park while `nyaya.eth` is expired.
 

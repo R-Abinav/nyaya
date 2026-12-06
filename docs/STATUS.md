@@ -1,10 +1,21 @@
 # Nyaya — status for Abinav
-Updated: 2026-12-06 11:15 IST (iteration 62)
+Updated: 2026-12-06 14:00 IST (iteration 88)
 
-## ⚠️ Blocking: backend/.env still has no keys (re-checked 08:45 IST Dec 6)
+## ⚠️ Blocking: backend/.env still has no keys (re-checked 13:45 IST Dec 6)
 Empty: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
 Nothing can be signed on Hedera or Sepolia and no juror/intake LLM call can run until they're filled.
 **One key unlocks most of it:** `OPERATOR_PRIVATE_KEY` for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (Hedera `0.0.10465526`, ~219 HBAR; also holds 0.079 Sepolia ETH — enough to renew nyaya.eth). With it the autopilot creates the Court account + HCS topics, renews nyaya.eth, retires the keyless jurors and spawns + funds new ones.
+
+### The moment you paste the keys (takes ~5 min, all real testnet)
+```bash
+cd backend
+node scripts/bootstrap.js --dry-run   # operator audit vs on-chain roles, no writes
+node scripts/bootstrap.js             # creates + funds the Court account (50 HBAR), writes COURT_* and HCS topic ids to .env
+node scripts/fleet.js ens-recover     # renews nyaya.eth + juror subnames on Sepolia (needs SEPOLIA_RPC_URL)
+node scripts/fleet.js plan            # retire keyless jurors, spawn + fund replacements
+# restart the backend (npm run dev), then open a first case:
+QUOTE_ONLY=1 node scripts/hire-nyaya.js && node scripts/hire-nyaya.js
+```
 
 ## ⚠️ nyaya.eth EXPIRED on Sepolia (2026-10-10) — anyone can register it
 Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + SEPOLIA_RPC_URL are in: `cd backend && node scripts/fleet.js ens-recover`.

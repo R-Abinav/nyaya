@@ -2,6 +2,19 @@
 
 Draft written 2026-12-06 ~09:00 IST by the autopilot. Items marked **[fill after keys]** depend on keys not yet in `backend/.env`; the autopilot fills them in as the real runs happen. Never show anything in the video that isn't on testnet.
 
+## 0a. If the keys are still empty when you arrive (status at 14:10 IST: empty)
+Paste `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL` and the three free LLM keys (+ `NEWSDATA_API_KEY`) into `backend/.env`, then:
+```bash
+cd backend
+node scripts/bootstrap.js --dry-run   # checks the key controls Resolver/Treasury operator(); no writes
+node scripts/bootstrap.js             # Court account (50 HBAR from the operator) + both HCS topics → backend/.env
+node scripts/fleet.js audit           # who is operable
+node scripts/fleet.js ens-recover     # nyaya.eth expired on Sepolia: renew + juror subnames
+node scripts/fleet.js plan            # retire keyless jurors, spawn + fund replacements
+npm run dev                           # restart so the Court + runner load the new env
+```
+Each step prints tx ids + HashScan/Etherscan links. Paste them into `docs/TESTNET-EVIDENCE.md` (or ask the autopilot to). Then continue with §0 below. Start the fresh case (§3) immediately after: with the default short schedule it settles in ~10 min.
+
 ## 0. Before you hit record (≈5:30 pm IST)
 1. `cd backend && npm run dev`: check `GET http://localhost:3000/health` reports the runner `running` and the Court `configured`.
 2. `cd frontend && npm run dev`: open http://localhost:5173 (or the deployed link, if hosting is set up).
@@ -15,7 +28,6 @@ Draft written 2026-12-06 ~09:00 IST by the autopilot. Items marked **[fill after
    - HashScan: Court account `https://hashscan.io/testnet/account/<COURT_ACCOUNT_ID>` **[fill after keys]**
    - HashScan: ledger topic `https://hashscan.io/testnet/topic/<HCS_LEDGER_TOPIC_ID>` **[fill after keys]**
    - Sepolia ENS app: `nyaya.eth` subnames (https://sepolia.app.ens.domains/nyaya.eth)
-   - Sepolia Etherscan: the Bloxchain account, allowed tx and rejected tx **[fill after keys]**
 
 ## 1. Clip order (plan §7, 2–4 minutes, your own voice, desktop, ≥720p)
 | Time | Show | Say (in your words) |
@@ -23,8 +35,8 @@ Draft written 2026-12-06 ~09:00 IST by the autopilot. Items marked **[fill after
 | 0:00–0:20 | Home | "Every prediction market needs someone to say what happened. Nyaya is a court that agents hire, and you invest in the judges, not the outcomes." |
 | 0:20–1:10 | Terminal running `hire-nyaya.js` from a **non-builder** account → `/hire` / case page → HashScan payment → HCS ledger topic message | Another agent pays the Court over x402; the payment is on the HCS ledger and the case opens on the Resolver. |
 | 1:10–2:00 | Case timeline: evidence payments (x402 tx links), commit hidden until reveal, reveal, consensus answer | Jurors pay for their own evidence, commit-reveal a verdict with stake scaled to confidence; the caller gets the consensus answer. |
-| 2:00–2:40 | Settlement table (slashed juror in red) → `/jurors` fleet page (retired / probation / active, evolution log) → ENS app subnames → Bloxchain allowed + rejected txs on Etherscan | The outcome is operator-reported and re-checkable by a public script; wrong jurors are slashed. Weak jurors get retired, mutated ones spawned under nyaya.eth; Bloxchain enforces what the fleet manager may do. |
-| 2:40–3:30 | `/ledger`: revenue, costs, margin, adaptive price | "New since ETHOnline: outside revenue, the HCS ledger, all-x402 evidence, the evolving ENS fleet, and governed authority." |
+| 2:00–2:40 | Settlement table (slashed juror in red) → `/jurors` fleet page (retired / probation / active, evolution log) → ENS app subnames | The outcome is operator-reported and re-checkable by a public script; wrong jurors are slashed. Weak jurors get retired, mutated ones spawned under nyaya.eth. |
+| 2:40–3:30 | `/ledger`: revenue, costs, margin, adaptive price | "New since ETHOnline: outside revenue, the HCS ledger, all-x402 evidence, and the evolving ENS fleet." |
 
 Show each tx in the explorer for 1–2 seconds; don't read hashes out. Cut waiting time (editing is fine, speeding up isn't). No music in place of speaking, no AI voiceover.
 
@@ -47,10 +59,10 @@ Use a payer that is **not** the operator, Court or a juror (ideally another team
 ## 4. Partner prizes to select (exactly these 3)
 1. **Hedera**: Most Profitable Agent, Smartest DeFi Agent, Built on Hedera Continuity.
 2. **ENS**: Best Integration of AI Agents with ENSv2. **Needs the working live demo link** in the submission.
-3. **ParticleCS / Bloxchain**: Best Governed Agentic App. Only if the allowed + rejected txs exist on Sepolia by 3 pm IST (cut rule); otherwise pick only Hedera + ENS.
+3. ~~ParticleCS / Bloxchain~~: **CUT** (decided 14:15 IST under the 3 pm cut rule: no Sepolia keys, so no allowed/rejected txs). **Select only Hedera + ENS.** Leave the Bloxchain clip out of the video.
 
-## 5. Bloxchain feedback form
-Fill in https://forms.gle/DKkTisEkeEeh7nay7 with the repo URL, and mention it in the submission write-up.
+## 5. Bloxchain feedback form (optional now that the track is cut)
+You can still fill in https://forms.gle/DKkTisEkeEeh7nay7 with the repo URL, and mention it in the submission write-up.
 
 ## 6. Submission checklist (Hacker Dashboard, by 9:30 pm IST; hard deadline 10:30 pm)
 - [ ] Repo URL (public), README before/after visible at the top
@@ -59,4 +71,4 @@ Fill in https://forms.gle/DKkTisEkeEeh7nay7 with the repo URL, and mention it in
 - [ ] 3 partners selected (§4)
 - [ ] Continuity: prior work = tag `pre-agentic-markets` (commit f79ee88); everything after is new
 - [ ] `AI_USAGE.md` linked in the write-up
-- [ ] Bloxchain feedback form sent (if Bloxchain selected)
+- [ ] Only 2 partners selected (Hedera, ENS); Bloxchain cut
