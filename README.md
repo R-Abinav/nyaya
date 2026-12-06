@@ -166,8 +166,10 @@ Contract addresses are read at runtime from `packages/contracts/deployments/hede
 - **Testnet only** (Hedera testnet, Sepolia).
 - **Pending keys and on-chain evidence.** At the time of writing, the operator, Court, juror and LLM keys are not yet set. Until they are, the Court account, HCS topics, an outside-payer case, a runner-settled case, fleet retire/spawn, ENS records and the Bloxchain allowed/rejected txs have code but no testnet evidence. Each is marked pending above.
 - **`nyaya.eth` expired on Sepolia** (2026-10-10). The juror subnames do not resolve until the name is renewed.
-- **Juror fleet orchestration is in progress.** ENS, Hedera funding, key audit and `fleet.json` persistence are in `backend/src/services/fleet/`. The runner calls a fleet `afterSettlement` hook and records it as `absent` when the orchestrator isn't present. New jurors stay on probation (no share token) until 3 graded cases.
-- **Bloxchain is config only so far** (`bloxConfig.ts`). There is no governed account deployed yet.
+- **Juror fleet: code done, writes pending keys.** `node backend/scripts/fleet.js audit|retire|spawn|ens-recover|evaluate` plus read-only `GET /fleet`, `/fleet/evolution`, `/fleet/audit`. The audit reads live chain today. Retire/spawn need the operator key (ENS records, HCS events, funding). New jurors stay on probation (no share token) until 3 graded cases. Run fleet CLI writes while the backend relay is idle: both sign Sepolia txs with the operator key and don't share a nonce lock (the relay recovers from a clash, but it costs a retry).
+- **Bloxchain: scripts done, nothing deployed yet.** `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in `packages/contracts`. `GET /fleet/governance` reports `deployed: false` until real txs exist; it re-checks every recorded receipt on Sepolia.
+- **A crash mid-investigation can pay for evidence twice.** If the backend dies after a juror's x402 calls but before its decision is saved, the next attempt buys that evidence again (capped by `RUNNER_MAX_INVESTIGATION_ATTEMPTS`, default 2). The duplicate spend is real and shows on the ledger.
+- **Reverting writes are parked, not retried blindly.** Resolver writes are preflighted (`staticCall`); a revert parks the step with the decoded reason for `RUNNER_OPERATOR_PREFLIGHT_RETRY_SEC` (default 600 s). Sepolia relays park while `nyaya.eth` is expired.
 
 ## Prior art
 
