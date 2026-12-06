@@ -26,7 +26,8 @@
           "get_repo_stars",
           "search_news"
         ],
-        "persona": "skeptic"
+        "persona": "skeptic",
+        "llmPrimary": "gemini"
       },
       "txs": {
         "ensRecover": {
@@ -72,7 +73,8 @@
           "get_flight_status",
           "get_repo_stars"
         ],
-        "persona": "pragmatist"
+        "persona": "pragmatist",
+        "llmPrimary": "groq"
       },
       "txs": {
         "ensRecover": {
@@ -118,7 +120,8 @@
           "get_repo_activity",
           "get_launch_pad_history"
         ],
-        "persona": "maverick"
+        "persona": "maverick",
+        "llmPrimary": "openrouter"
       },
       "txs": {
         "ensRecover": {
@@ -166,7 +169,8 @@
           "search_news",
           "get_weather"
         ],
-        "persona": "skeptic"
+        "persona": "skeptic",
+        "llmPrimary": "gemini"
       },
       "mutation": {
         "from": "skeptic",
@@ -291,7 +295,8 @@
           "get_launch_status",
           "get_flight_status"
         ],
-        "persona": "pragmatist"
+        "persona": "pragmatist",
+        "llmPrimary": "groq"
       },
       "mutation": {
         "from": "pragmatist",
@@ -405,7 +410,7 @@
       "status": "active",
       "retiredReason": null,
       "retiredAt": null,
-      "shareToken": null,
+      "shareToken": "0xcf039Babc2f009C39F0E92F0AB9644D819Dda05d",
       "erc8004AgentId": "11993",
       "strategy": {
         "evidenceBudgetTinybar": "2032278",
@@ -416,7 +421,8 @@
           "get_launch_pad_history",
           "get_repo_stars"
         ],
-        "persona": "maverick"
+        "persona": "maverick",
+        "llmPrimary": "openrouter"
       },
       "mutation": {
         "from": "maverick",
@@ -517,7 +523,9 @@
         },
         "erc8004": "0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a",
         "ensRecords": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11",
-        "ensStatus:active": "0x0959c0e0dec0fb7c63d94e46a5f415bee61024433c87be6fb2f8df4dfe4f7af3"
+        "ensStatus:active": "0x0959c0e0dec0fb7c63d94e46a5f415bee61024433c87be6fb2f8df4dfe4f7af3",
+        "atsDeployEquity": "0x1ad57a20f5aa62b39bc58ac498eb821d1d35c895791168fdf7992cb01c3ce01f",
+        "atsRegisterShareToken": "0xeaae3e57af76cd2f9e3d68d0d0d307dc0ba75cb6b739952edf7580b5028a172d"
       },
       "ensTokenId": "7927138162407031397637710704490708862638326797191622361803840029041769840640",
       "ensExpiry": "1828082232",

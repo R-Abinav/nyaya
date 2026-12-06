@@ -26,7 +26,7 @@
 const crypto = require('crypto');
 const { ethers } = require('ethers');
 const env = require('../../config/env');
-const { PERSONAS } = require('../../config/jurors');
+const { PERSONAS, llmPrimaryFor } = require('../../config/jurors');
 const { getResolverContract, getShareMarketContract, getTreasuryContract, requireContractAddress } = require('../../config/contracts');
 const { FleetNotConfiguredError, settings: baseSettings, value: envValue, requireEnv } = require('./config');
 const hedera = require('./hedera');
@@ -344,7 +344,7 @@ function clamp(v, lo, hi) {
 
 /**
  * Mutates the parent's strategy: evidence budget x[0.75, 1.25], confidence ceiling +-500 bps (6000..9900),
- * preferred tools: maybe drop one (keeps >= 2), maybe add one the parent lacks. Persona inherited.
+ * preferred tools: maybe drop one (keeps >= 2), maybe add one the parent lacks. Persona and llmPrimary inherited.
  * `override` fields win over the mutation.
  */
 function mutateStrategy(parent, override = {}) {
@@ -362,8 +362,12 @@ function mutateStrategy(parent, override = {}) {
     tools.push(t);
     added.push(t);
   }
-  const strategy = { evidenceBudgetTinybar, confidenceCeilingBps, preferredTools: tools, persona: p.persona, ...override };
+  // llmPrimary (the juror's first-choice free LLM provider) is inherited like the persona; it lands in the
+  // ENS "strategy" record with the rest of this object.
+  const strategy = { evidenceBudgetTinybar, confidenceCeilingBps, preferredTools: tools, persona: p.persona, llmPrimary: llmPrimaryFor(p), ...override };
   if (!PERSONAS[strategy.persona]) throw new Error(`Unknown persona "${strategy.persona}"`);
+  // A persona override without an explicit llmPrimary takes the new persona's default provider.
+  if (override.persona && override.persona !== p.persona && !override.llmPrimary) strategy.llmPrimary = PERSONAS[strategy.persona].llmPrimary;
   const mutation = {
     from: parent.id,
     evidenceBudgetTinybar: [p.evidenceBudgetTinybar, strategy.evidenceBudgetTinybar],

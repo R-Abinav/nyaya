@@ -3,6 +3,7 @@
  *
  *   default:          openrouter (OPENROUTER_MODEL, Nemotron :free) -> groq (GROQ_MODEL) -> gemini (GEMINI_MODEL)
  *   preferFast: true: groq -> openrouter -> gemini        (Court intake sits in the request path)
+ *   preferProvider:   that provider first, then the chain above in order without it (a juror's own primary LLM)
  *
  * All three speak the OpenAI chat-completions shape (Groq natively, Gemini via its OpenAI-compatible endpoint),
  * so tools / tool_calls / response_format pass straight through.
@@ -15,7 +16,9 @@
  *  - Every provider failed: throw LlmUnavailableError with the full `attempts` trail. Never a made-up answer.
  *  - Optional `deadlineMs` (a time budget for the whole call, in ms): once it has passed no further attempt
  *    starts, each HTTP call's timeout is capped to the time left, and LlmUnavailableError lists what was tried.
- *  - The answer always says which provider and model produced it, so callers can show it honestly.
+ *  - The answer always says which provider and model produced it, so callers can show it honestly, plus
+ *    `preferred` (the preferProvider asked for, or null) and `fallback` (true when a provider other than the
+ *    first one in this call's order answered).
  *  - Identical successful requests are served from an in-memory cache. Errors are never cached.
  */
 const crypto = require('crypto');
@@ -60,8 +63,12 @@ function providerConfig(name) {
   }
 }
 
-function providerOrder(preferFast) {
-  return preferFast ? ['groq', 'openrouter', 'gemini'] : ['openrouter', 'groq', 'gemini'];
+const PROVIDERS = ['openrouter', 'groq', 'gemini'];
+
+function providerOrder(preferFast, preferProvider) {
+  const chain = preferFast ? ['groq', 'openrouter', 'gemini'] : [...PROVIDERS];
+  if (!preferProvider) return chain;
+  return [preferProvider, ...chain.filter(name => name !== preferProvider)];
 }
 
 /** Providers that answered 401/403 once: their key is wrong, so they stay out until the process restarts. */
@@ -216,25 +223,31 @@ async function callProviderOnce(provider, body, timeoutMs = env.LLM_TIMEOUT_MS) 
 }
 
 /**
+ * @param {object} opts
+ * @param {'openrouter'|'groq'|'gemini'} [opts.preferProvider] try this provider first, then the rest of the chain.
  * @returns {Promise<{ message: { content: string|null, tool_calls?: Array }, provider: 'openrouter'|'groq'|'gemini',
- *   model: string, attempts: Array<{ provider, model, error }>, cached?: boolean }>}
+ *   model: string, preferred: string|null, fallback: boolean, attempts: Array<{ provider, model, error }>, cached?: boolean }>}
  * @throws {LlmUnavailableError}
  */
-async function complete({ messages, tools, preferFast = false, maxTokens, temperature, jsonMode = false, deadlineMs } = {}) {
+async function complete({ messages, tools, preferFast = false, preferProvider, maxTokens, temperature, jsonMode = false, deadlineMs } = {}) {
   if (!Array.isArray(messages) || messages.length === 0) throw new TypeError('complete() needs a non-empty messages array');
+  if (preferProvider != null && !PROVIDERS.includes(preferProvider)) throw new TypeError(`complete() preferProvider must be one of ${PROVIDERS.join(', ')}, got ${preferProvider}`);
+  const preferred = preferProvider || null;
+  const order = providerOrder(preferFast, preferred);
   if (deadlineMs !== undefined && !(Number.isFinite(deadlineMs) && deadlineMs > 0)) throw new TypeError('complete() deadlineMs must be a positive number of milliseconds');
   const stopAt = deadlineMs !== undefined ? Date.now() + deadlineMs : null;
   const timeLeft = () => (stopAt === null ? Infinity : stopAt - Date.now());
   const deadlineError = () => `deadline of ${deadlineMs} ms passed; no further attempts`;
 
   const cleanMessages = sanitizeMessages(messages);
-  const key = cacheKey({ messages: cleanMessages, tools: tools || null, maxTokens: maxTokens || null, temperature: temperature ?? null, jsonMode });
+  // The provider order is part of the key, so a cached answer never misreports which provider was preferred.
+  const key = cacheKey({ messages: cleanMessages, tools: tools || null, maxTokens: maxTokens || null, temperature: temperature ?? null, jsonMode, order });
   const cached = cacheGet(key);
   if (cached) return { ...cached, message: { ...cached.message }, cached: true };
 
   const attempts = [];
   let deadlineHit = false;
-  for (const name of providerOrder(preferFast)) {
+  for (const name of order) {
     if (deadlineHit) break;
     const provider = providerConfig(name);
     if (!provider.apiKey) {
@@ -262,8 +275,8 @@ async function complete({ messages, tools, preferFast = false, maxTokens, temper
         }
         const data = await callProviderOnce(provider, body, Math.min(env.LLM_TIMEOUT_MS, Math.max(1, Math.floor(timeLeft()))));
         const message = extractMessage(data, jsonMode);
-        const result = { message, provider: name, model: data.model || provider.model, attempts };
-        cacheSet(key, { message, provider: result.provider, model: result.model, attempts: [...attempts] });
+        const result = { message, provider: name, model: data.model || provider.model, preferred, fallback: name !== order[0], attempts };
+        cacheSet(key, { message, provider: result.provider, model: result.model, preferred, fallback: result.fallback, attempts: [...attempts] });
         return result;
       } catch (error) {
         attempts.push({ provider: name, model: provider.model, error: error.message });
@@ -283,10 +296,10 @@ async function complete({ messages, tools, preferFast = false, maxTokens, temper
 
 /** Which providers are configured, for /health and the UI. Never exposes key values. */
 function providerStatus() {
-  return ['openrouter', 'groq', 'gemini'].map(name => {
+  return PROVIDERS.map(name => {
     const p = providerConfig(name);
     return { provider: name, model: p.model, configured: Boolean(p.apiKey), dropped: droppedProviders.get(name) || null };
   });
 }
 
-module.exports = { complete, LlmUnavailableError, providerStatus };
+module.exports = { complete, LlmUnavailableError, providerStatus, PROVIDERS };

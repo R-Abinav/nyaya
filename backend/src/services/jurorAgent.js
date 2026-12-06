@@ -1,4 +1,4 @@
-const { getJuror } = require('../config/jurors');
+const { getJuror, llmPrimaryFor } = require('../config/jurors');
 const { getResolverContract, getResolverAsSigner, getJurorSigner, assertFunctionsExist, readAbi } = require('../config/contracts');
 const { ethers } = require('ethers');
 const crypto = require('crypto');
@@ -38,8 +38,9 @@ function parseDeadlineMs(value) {
  * - Decide when evidence is sufficient vs too costly
  * - Generate commit-reveal commitments with fraction-scaled stakes
  *
- * LLM turns go through llmService.complete() (free-tier provider fallback chain). Every turn records which
- * provider and model actually answered. If every provider fails, the juror declines to rule and the reason
+ * LLM turns go through llmService.complete() (free-tier provider fallback chain), starting with the juror's
+ * own primary provider (strategy.llmPrimary, else its persona's default). Every turn records which provider and
+ * model actually answered, which provider was preferred, and whether a fallback provider answered instead. If every provider fails, the juror declines to rule and the reason
  * (with each provider's error) is recorded. No response is ever synthesised.
  */
 
@@ -240,19 +241,24 @@ async function executeToolCall(toolCall, caseId, jurorId) {
  * One LLM turn through llmService.complete(). Returns { message } on success, or { error } with the
  * per-provider attempts when every free provider failed. Records provider/model per turn in the trail.
  */
-async function runLlmTurn(messages, tools, evidenceTrail, stopAtMs = null) {
+async function runLlmTurn(messages, tools, evidenceTrail, stopAtMs = null, preferProvider = null) {
   const { complete } = require('./llmService');
   const turn = evidenceTrail.llmTurns.length + 1;
   try {
     const deadlineMs = stopAtMs != null ? Math.max(1, stopAtMs - Date.now()) : undefined;
-    const { message, provider, model, attempts } = await complete({ messages, tools, deadlineMs });
-    evidenceTrail.llmTurns.push({ turn, provider, model, attempts: attempts || [], at: new Date().toISOString() });
-    return { message: { role: 'assistant', content: message?.content ?? null, tool_calls: message?.tool_calls }, provider, model };
+    const { message, provider, model, preferred, fallback, attempts } = await complete({ messages, tools, deadlineMs, preferProvider: preferProvider || undefined });
+    evidenceTrail.llmTurns.push({ turn, provider, model, preferred, fallback, attempts: attempts || [], at: new Date().toISOString() });
+    return { message: { role: 'assistant', content: message?.content ?? null, tool_calls: message?.tool_calls }, provider, model, preferred, fallback };
   } catch (error) {
     const attempts = error.attempts || [];
-    evidenceTrail.llmTurns.push({ turn, provider: null, model: null, attempts, error: error.message, at: new Date().toISOString() });
+    evidenceTrail.llmTurns.push({ turn, provider: null, model: null, preferred: preferProvider || null, fallback: null, attempts, error: error.message, at: new Date().toISOString() });
     return { error, attempts };
   }
+}
+
+/** The decision-turn summary carried as `llm` on the investigation, the runner's juror notes and the case API. */
+function llmSummary(turn) {
+  return { provider: turn.provider, model: turn.model, preferred: turn.preferred ?? null, fallback: Boolean(turn.fallback) };
 }
 
 function priceLabel(tinybar) {
@@ -272,6 +278,7 @@ function priceLabel(tinybar) {
 async function investigateCase(jurorId, caseData) {
   const juror = getJuror(jurorId);
   const { caseId, question, commitDeadline, caseType: requestedCaseType } = caseData;
+  const llmPrimary = juror.llmPrimary || llmPrimaryFor(juror.strategy);
   // The agent picks its toolset from the real open case's actual type. Falls back to general-news only
   // when the caller genuinely doesn't specify one.
   const caseType = requestedCaseType || 'general-news';
@@ -287,6 +294,7 @@ async function investigateCase(jurorId, caseData) {
     caseId,
     question,
     caseType,
+    llmPrimary,
     investigationStart: new Date().toISOString(),
     toolCalls: [],
     llmTurns: [],
@@ -348,13 +356,13 @@ The betting fraction is the fraction of your maximum stake allocation you choose
     evidenceTrail.totalSpent = tinybarToHbar(evidenceTrail.totalSpentTinybar);
   }
 
-  let turn = pastStop() ? null : await runLlmTurn(messages, tools, evidenceTrail, stopAtMs);
+  let turn = pastStop() ? null : await runLlmTurn(messages, tools, evidenceTrail, stopAtMs, llmPrimary);
   if (!turn) {
     llmDeclineReason = deadlineReason();
   } else if (turn.error) {
     llmDeclineReason = pastStop() ? deadlineReason() : `Every free LLM provider failed before the first turn: ${turn.error.message}`;
   } else {
-    lastLlm = { provider: turn.provider, model: turn.model };
+    lastLlm = llmSummary(turn);
   }
   let assistantMessage = turn ? turn.message : null;
 
@@ -389,7 +397,7 @@ The betting fraction is the fraction of your maximum stake allocation you choose
       break;
     }
     console.log(`[${juror.name}] Asking for next decision...`);
-    turn = await runLlmTurn(messages, tools, evidenceTrail, stopAtMs);
+    turn = await runLlmTurn(messages, tools, evidenceTrail, stopAtMs, llmPrimary);
     if (turn.error) {
       llmDeclineReason = pastStop()
         ? deadlineReason()
@@ -397,7 +405,7 @@ The betting fraction is the fraction of your maximum stake allocation you choose
       console.error(`[ALERT][SpentWithoutRuling] ${jurorId}: ${llmDeclineReason}`);
       break;
     }
-    lastLlm = { provider: turn.provider, model: turn.model };
+    lastLlm = llmSummary(turn);
     assistantMessage = turn.message;
   }
 
@@ -433,7 +441,7 @@ The betting fraction is the fraction of your maximum stake allocation you choose
   messages.push(assistantMessage);
   evidenceTrail.finalAnalysis = assistantMessage.content;
 
-  console.log(`\n[${juror.name}] Investigation complete (decided with ${lastLlm.model} via ${lastLlm.provider})`);
+  console.log(`\n[${juror.name}] Investigation complete (decided with ${lastLlm.model} via ${lastLlm.provider}${lastLlm.fallback ? `, fallback from preferred ${lastLlm.preferred}` : ''})`);
   console.log(`[${juror.name}] Tool calls made: ${evidenceTrail.toolCalls.length}`);
   console.log(`[${juror.name}] Total spent: ${evidenceTrail.totalSpentTinybar} tinybar`);
   console.log(`\n[${juror.name}] Final analysis:\n${assistantMessage.content}\n`);

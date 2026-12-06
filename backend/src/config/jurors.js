@@ -38,6 +38,14 @@ const PERSONAS = {
     // Same real text written to this juror's ENS "persona" record (packages/contracts/script/ens/jurorStats.ts's
     // PERSONA_BY_LABEL) — duplicated across the Node/TS boundary deliberately, kept in sync by hand.
     summary: 'The Skeptic — demands high-quality, cross-verified evidence before ruling; distrusts single sources; only stakes high when multiple independent articles align.',
+    // Default primary LLM provider for this line (strategy.llmPrimary overrides it). Diversity, not tuning.
+    llmPrimary: 'gemini',
+    // Evidence approach, appended to every juror's prompt of this persona. Short: free-tier token limits.
+    approach: [
+      'Before ruling, use at least one primary-data tool (launch status, flight status or repo stats) AND one news search',
+      'Search for evidence AGAINST the leading answer: news queries pairing the subject with terms like delayed, postponed, scrubbed, denied, cancelled',
+      'Credible contrary evidence lowers your betting fraction or flips your ruling',
+    ],
     principles: [
       'You demand high-quality, cross-verified evidence before ruling',
       'You distrust a single source and look for corroboration from an independent one',
@@ -98,6 +106,11 @@ COST DISCIPLINE:
   pragmatist: {
     title: 'The Pragmatist',
     summary: 'The Pragmatist — seeks the optimal evidence-to-cost ratio; balances thoroughness with efficiency; stops once evidence is good enough rather than exhaustive.',
+    llmPrimary: 'groq',
+    approach: [
+      'Call the primary-data tool first (launch status, flight status or repo stats)',
+      'If it answers the question, stop and rule; use news only when primary data is missing or ambiguous',
+    ],
     principles: [
       'You seek the optimal evidence-to-cost ratio',
       'You make calculated decisions about when evidence is "good enough"',
@@ -157,6 +170,11 @@ COST DISCIPLINE:
   maverick: {
     title: 'The Maverick',
     summary: 'The Maverick — trusts pattern recognition and early signals; makes bold, decisive calls even on limited evidence; willing to stake high on strong conviction.',
+    llmPrimary: 'openrouter',
+    approach: [
+      'Start with news and early signals (headlines, momentum, pad or repo activity)',
+      'You may rule from the first strong signal; make more calls only when the signal is weak or conflicting',
+    ],
     principles: [
       'You trust pattern recognition and early signals',
       'You make bold calls with conviction, even on limited evidence',
@@ -213,6 +231,21 @@ COST DISCIPLINE:
 
 const TINYBAR_PER_HBAR = 100_000_000;
 
+/** The free LLM providers llmService.complete() can prefer (kept in step with llmService.PROVIDERS). */
+const LLM_PROVIDERS = ['openrouter', 'groq', 'gemini'];
+
+/** A juror's primary LLM provider: strategy.llmPrimary when set, otherwise its persona's default. */
+function llmPrimaryFor(strategy) {
+  if (strategy && LLM_PROVIDERS.includes(strategy.llmPrimary)) return strategy.llmPrimary;
+  const persona = strategy && PERSONAS[strategy.persona];
+  return persona ? persona.llmPrimary : null;
+}
+
+/** The persona's evidence approach as a prompt section. */
+function approachSection(persona) {
+  return `EVIDENCE APPROACH:\n${persona.approach.map(a => `- ${a}`).join('\n')}`;
+}
+
 function hbarLabel(tinybar) {
   return `${(Number(tinybar) / TINYBAR_PER_HBAR).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')} HBAR`;
 }
@@ -252,6 +285,8 @@ YOUR STRATEGY (published in your ENS "strategy" record; the fleet manager mutate
 - Confidence ceiling: never choose a betting fraction above ${ceiling}
 - Preferred tools, when the case type offers them: ${strategy.preferredTools.join(', ')}. Use other offered tools only when these cannot answer the question.
 
+${approachSection(persona)}
+
 COST DISCIPLINE:
 - After each call, explicitly decide whether another call improves your ruling enough to pay for itself
 - Stop when your ruling and betting fraction are stable, or when the next call would exceed your budget
@@ -265,8 +300,8 @@ function behaviourFor(entry) {
   if (entry.generation === 0) {
     return {
       persona: persona.summary,
-      // Verbatim ETHOnline prompt + the appended case-format suffix (persona.prompt itself is untouched).
-      systemPrompt: `${persona.prompt}\n\n${CASE_FORMAT_SUFFIX}`,
+      // Verbatim ETHOnline prompt + the appended case-format suffix and evidence approach (persona.prompt itself is untouched).
+      systemPrompt: `${persona.prompt}\n\n${CASE_FORMAT_SUFFIX}\n\n${approachSection(persona)}`,
       basePrompt: persona.prompt,
       toolPreferences: persona.toolPreferences,
       bettingFractionThresholds: persona.bettingFractionThresholds,
@@ -295,6 +330,9 @@ function validateEntry(entry, index) {
   const s = entry.strategy;
   if (!s.persona || !Array.isArray(s.preferredTools) || !Number.isInteger(s.confidenceCeilingBps) || !/^\d+$/.test(String(s.evidenceBudgetTinybar))) {
     throw new Error(`fleet.json: ${entry.id}.strategy needs persona, preferredTools[], integer confidenceCeilingBps, evidenceBudgetTinybar`);
+  }
+  if (s.llmPrimary !== undefined && !LLM_PROVIDERS.includes(s.llmPrimary)) {
+    throw new Error(`fleet.json: ${entry.id}.strategy.llmPrimary "${s.llmPrimary}" is not one of ${LLM_PROVIDERS.join(', ')}`);
   }
 }
 
@@ -347,6 +385,7 @@ function reloadFleet() {
       shareToken: entry.shareToken ?? null,
       erc8004AgentId: entry.erc8004AgentId ?? null,
       strategy: entry.strategy,
+      llmPrimary: llmPrimaryFor(entry.strategy),
       ...behaviourFor(entry),
     };
     fleetOrder.push(entry.id);
@@ -407,6 +446,8 @@ module.exports = {
   reloadFleet,
   readFleetFile,
   buildSystemPrompt,
+  llmPrimaryFor,
+  LLM_PROVIDERS,
   CASE_FORMAT_SUFFIX,
   PERSONAS,
   STATUSES,
