@@ -1,7 +1,7 @@
 # Nyaya — status for Abinav
-Updated: 2026-12-06 04:45 IST (iteration 34)
+Updated: 2026-12-06 09:20 IST (iteration 62)
 
-## ⚠️ Blocking: backend/.env still has no keys (checked 03:43 IST Dec 6)
+## ⚠️ Blocking: backend/.env still has no keys (re-checked 08:45 IST Dec 6)
 Empty: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
 Nothing can be signed on Hedera or Sepolia and no juror/intake LLM call can run until they're filled.
 **One key unlocks most of it:** `OPERATOR_PRIVATE_KEY` for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (Hedera `0.0.10465526`, ~219 HBAR; also holds 0.079 Sepolia ETH — enough to renew nyaya.eth). With it the autopilot creates the Court account + HCS topics, renews nyaya.eth, retires the keyless jurors and spawns + funds new ones.
@@ -16,10 +16,11 @@ Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + S
 - **Juror fleet** (P1-1): `node scripts/fleet.js audit|retire|spawn|ens-recover|evaluate`, read-only `GET /fleet`, `/fleet/evolution`, `/fleet/audit`. Audit reads live chain (verified). Writes wait for keys.
 - README rewritten with the before/after table (8e2ab37).
 
-## Being finished now
-- Second review pass on runner fixes + fleet, then commit (verdict sealing until commit deadline, LL2 status fix, Sepolia relay preflight).
-- P1-2 Bloxchain scripts (deploy account, policy, allowed + rejected action) — code only until keys land.
-- Then: full E2E pass #1, DEMO-RUNBOOK draft.
+## Since last checkpoint (iteration 62)
+- **Bloxchain P1-2 scripts committed** (8b3ad76): `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in packages/contracts. Official Sepolia addresses come from the package catalog. Evidence is only written after a second public RPC confirms the receipts. Waiting on keys.
+- Found and deleted an untracked `deployments/bloxchain-sepolia.json` whose tx hashes **don't exist on Sepolia**, probably from a local-fork test. The scripts now refuse localhost/fork RPCs.
+- **Demo runbook drafted:** `docs/DEMO-RUNBOOK.md` (clip order, fresh-case command, prizes, checklist). Case IDs get filled in once keys land.
+- Runner + fleet backend: in second review now, then commit. Then full E2E pass #1.
 
 ## HUMAN NEEDED, in order
 1. Fill `backend/.env`: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
