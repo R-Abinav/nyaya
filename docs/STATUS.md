@@ -1,42 +1,37 @@
 # Nyaya: status for Abinav
-Updated: 2026-12-06 ~15:05 IST (iteration 89)
+Updated: 2026-12-06 ~15:50 IST (iteration 91)
 
-## ✅ What works now (local: backend :3000, frontend :5173)
-- **Court live on testnet.** Court `0.0.11759453`, HCS ledger `0.0.11759454`, verdicts `0.0.11759456`. Intake runs on Groq. Jurors answer with Nemotron free via OpenRouter.
-- **Cases 11 + 12 settled** by the automatic runner: outcome, then settle, then the ENS relay. Details in `docs/TESTNET-EVIDENCE.md`.
-  - **#11** (`/cases/11`): the Court's consensus said *yes* and the outcome was *no*. juror-6 was **slashed**, juror-5 won +218.9%, and juror-4 declined after its evidence calls failed (hollow hot wallets, disclosed).
-  - **#12** (`/cases/12`): all three jurors were correct, after **real x402 evidence payments** through Blocky402.
-  - Both were paid by our builder-funded test payer `0.0.11759750`. They are **not** outside revenue.
-- **Bloxchain is back in and done on Sepolia (by 14:52 IST, ahead of the 16:00 timebox).** Commits 9f46fb3 and 12d10a9.
-  - Governed account [0xBf94…1C83](https://sepolia.etherscan.io/address/0xBf94c1E6637542A05659595282dbC835F4CE1C83).
-  - **Allowed:** governed `setText(juror-a, status, retired)` ([tx](https://sepolia.etherscan.io/tx/0x4eddfaf916ca0770c5f6c6c462379e8b418c9187700e96f06c9e686adbe2862a)).
-  - **Rejected on-chain:** an attempt to repoint the nyaya.eth resolver ([tx](https://sepolia.etherscan.io/tx/0x580096803205cea7f47e04779995d8414121fa786fccdf49fa44c4cba5b9b320), `ResourceNotFound`) and an attempt to take nyaya.eth via the .eth registry ([tx](https://sepolia.etherscan.io/tx/0xa7a29b9922416db7a02d70a5eceacb6920188e3e6aa72259ad9a87202c13fa0d), `TargetNotWhitelisted`).
-  - The `/jurors` → "Governed authority" panel re-verifies these receipts live.
-  - New keys (broadcaster, fleet manager, recovery) are only in `backend/.env`.
-- **Fleet:** ETHOnline jurors are retired ("keys unavailable"). juror-4/5/6.nyaya.eth are on probation, with ERC-8004 ids 11991–11993.
-- The README has real evidence everywhere. Its limitations disclose the test payer, case #11's evidence failure, and the one mistaken "active" ENS write (corrected one block later).
+## ✅ What works now
+- **Live:** https://nyaya-court.vercel.app (frontend, redeployed 15:42 with the judge-review UI batch) and https://nyaya-court.onrender.com (API, `RUNNER_ENABLED=false`). The local backend on :3000 is the only runner.
+- **The paid path works on Render.** Case **#17** was hired through `https://nyaya-court.onrender.com/court/resolve` (402, then payment, then openCase; [tx](https://hashscan.io/testnet/transaction/0xec32efd67a534b7b7de832862f5e5bb3802bd1ce097f6af9c5462a87a49da93d)). The local runner picked it up within 30 s. An outside payer can use the same command.
+- **Judge-review fixes (docs/JUDGE-REVIEW.md), all 5 done:**
+  1. **README:** live link at the top, fleet and Bloxchain rows marked live, stale "pending" lines gone, and DIVE added to prior art with the one-line difference (1122236).
+  2. **ETHOnline cases** are hidden by default behind a "Show ETHOnline cases (N)" toggle, and retired jurors show muted with a badge (36f9916). The stalled ETHOnline cases **#2, #5, #7 and #9 were cancelled on-chain** (permissionless after the grace period; txs in TESTNET-EVIDENCE).
+  3. **juror-6 is investable.** It was promoted after case 14 and its ATS token **NYJ6** [`0xcf03…a05d`](https://hashscan.io/testnet/contract/0xcf039Babc2f009C39F0E92F0AB9644D819Dda05d) was issued. A real buy of 0.70 shares at 0.7121 ℏ went through ([tx](https://hashscan.io/testnet/transaction/0x30fbee4e73f74beb13b2c4d4f81367ed58db83790a3f1f7dce452a13744b5718)).
+  4. **Each juror line asks its own LLM first:** skeptic Gemini, pragmatist Groq, maverick OpenRouter. The answering provider and any fallback are recorded and shown (3284401). Gemini is returning 503 "high demand" right now, so juror-4 currently falls back (shown honestly).
+  5. **Flight cases for the recording:** **#15** (KLM844) and **#16** (AFR157), both hired over x402. Commits close ~16:37 IST; they resolve ~**19:47 IST** and the runner settles them within 1–2 min.
+- **The `/health` runner on Render** now reports "running on the operator's machine" when the shared heartbeat is fresh, instead of "degraded" (d35515e, backend only). The UI can show `runner.note` / `runner.host` in your declutter pass.
+- **Hero clip: case #11.** The consensus said YES, the outcome was NO, and juror-6 was slashed.
 
 ## Your steps at checkpoint 2 (in order)
-1. **Live demo link (required for ENS):** `docs/DEMO-RUNBOOK.md` §0b (Render + Vercel). Run only ONE case runner. Copy JUROR_4/5/6_*, BLOX_* and the PINATA JWTs to Render if Render should run the jurors.
-2. **Outside payer** (Hedera "Most Profitable Agent"): someone else runs `node backend/scripts/hire-nyaya.js` against the public URL.
-3. **Record:** runbook §0, §1 (the clip table now includes a Bloxchain clip) and §3.
-4. **Select 3 partners: Hedera + ENS + ParticleCS/Bloxchain.** Fill in the Bloxchain feedback form (runbook §5).
-5. In-wallet clicks worth trying: buy/sell panel on a juror page (MetaMask, Hedera testnet). The jurors are on probation, so no share token yet.
+1. **Outside payer** (Hedera "Most Profitable Agent"): someone else runs `NYAYA_URL=https://nyaya-court.onrender.com QUESTION="…" node backend/scripts/hire-nyaya.js` with their own testnet account.
+2. **Keep the local backend running** (`logs/backend-it91.log`) until #15 and #16 settle (~19:50 IST). It was started with `COURT_COMMIT_WINDOW_SEC=3600 COURT_RESOLUTION_DELAY_SEC=11400` in the environment. If you restart it, plain `node src/server.js` is fine: the open cases keep their on-chain schedule.
+3. **Record:** DEMO-RUNBOOK §0–§2 (case IDs updated).
+4. **In-wallet clicks to try:** MetaMask on Hedera testnet → `/jurors/juror-6` → buy 0.5 ℏ (don't use juror-6's own keys; they're on the control list).
+5. **Select the 3 partners:** Hedera, ENS, ParticleCS/Bloxchain. Fill in the Bloxchain feedback form (runbook §5).
 
 ## What's left before the 17:00 freeze
-- Restart the backend so the Pinata JWTs load, then confirm the next case pins its trail and outcome to IPFS.
-- A fresh case scheduled to settle ~18:30–19:30 IST for the recording.
-- E2E pass #4 (post-keys, incl. Bloxchain panel).
+- E2E pass #5 (running now, on the live link). Fix any journey blockers in the backend; any UI blocker goes to your session.
+- Final PROGRESS/STATUS, and STATUS: DONE once E2E is green.
 
 ## HUMAN NEEDED
-1. Hosting: Render (backend) + Vercel (frontend), runbook §0b. ENS requires a live link.
-2. Outside payer for "Most Profitable Agent".
-3. Optional: `VITE_WALLETCONNECT_PROJECT_ID` in `frontend/.env`.
+1. An outside payer for "Most Profitable Agent".
+2. Optional: `VITE_WALLETCONNECT_PROJECT_ID` (WalletConnect returns 403 on the shared id; MetaMask injected works).
 
 ## Latest E2E report
-- Pass #3 fixes landed in 25909e2. Earlier passes: [#2](e2e/2026-12-06-1110/REPORT.md), [#1](e2e/2026-12-06-0930/REPORT.md).
+- Pass #4: [e2e/2026-12-06-1500/REPORT.md](e2e/2026-12-06-1500/REPORT.md) (fixes in 3f6f2ab and 36f9916). Pass #5 is in progress: `e2e/2026-12-06-1545/`.
 
 ## Risks
-- No outside payer yet, so "Most Profitable Agent" revenue is builder-funded only (disclosed).
-- Free-tier LLM rate limits. If every provider fails, a juror declines to rule (logged, never faked).
-- Operator Sepolia ETH ≈0.04 after Bloxchain. That's enough for ENS relays today.
+- If OpenSky has no live state for KLM844 or AFR157 at 19:47 IST (an ocean gap or the transponder off), the runner refuses to invent an outcome and the case stays "awaiting outcome". Case #11 still covers the slash.
+- Free-tier LLMs: Gemini 503s. Fallbacks are recorded. If all providers fail, the juror declines to rule (never faked).
+- Operator ≈ 55 ℏ on Hedera and ≈ 0.04 Sepolia ETH.

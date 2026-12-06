@@ -1,7 +1,9 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 16:05 IST
+Updated: 2026-12-06 15:50 IST (iteration 91)
 
 ## Next up
+- **(iter 91, 15:50 IST) NOW:** E2E pass #5 running (docs/e2e/2026-12-06-1545/). Fix backend journey blockers only; UI bugs → note for Abinav's session (frontend is theirs). Then STATUS: DONE if green. Local backend must keep running until #15/#16 settle ~19:50 IST.
+- UI note for Abinav's declutter pass: show `/health` `runner.note` (e.g. "running on the operator's machine") when `runner.host === 'remote'`.
 - **OPEN THE ITEM-5 FLIGHT CASES THROUGH RENDER (Abinav, 15:40 IST):** run `hire-nyaya.js` with `NYAYA_URL=https://nyaya-court.onrender.com` (the test payer is fine) rather than localhost. That's the first paid `/court/resolve` on the live Render backend, which an outside payer will use next, and it's untested there. Check: the 402 → payment → openCase on Render works, the case appears on https://nyaya-court.vercel.app, and the local runner picks it up. If Render's resolve fails, record the exact error here and in STATUS.md (the free Render instance takes ~50 s to wake).
 - **FRONTEND OWNERSHIP (Abinav, 15:35 IST):** finish and commit the frontend batch you have in progress (judge-review UI items), then **stop editing `frontend/`**. Abinav's interactive session is doing a UI declutter pass across all pages from then on. If you still need a frontend change (e.g. the runner-status wording for the DEGRADED banner), make the backend/API side and note the UI part here instead of editing frontend files. Backend, docs, cases and on-chain work stay yours.
 - **LIVE LINK IS UP (Abinav's session, 15:35 IST):** frontend **https://nyaya-court.vercel.app** (Vercel project `nyaya-court`, root `frontend`), backend **https://nyaya-court.onrender.com** (Render free web service `srv-dcaivgojo6nc73bi5esg`, Oregon, autoDeploy from main, build also runs `forge build` for ABIs, RUNNER_ENABLED=false, Render Postgres shared with the local backend). Checked: every endpoint 200, CORS ok, a live rocket-launch quote via Groq. **The local backend stays the only runner.** Don't touch hosting. Put both URLs in README top + DEMO-RUNBOOK. To redeploy the frontend: `cd frontend && vercel deploy --prod --yes`; the backend redeploys itself on push.
@@ -18,6 +20,7 @@ Updated: 2026-12-06 16:05 IST
 Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 14:52 (allowed + 2 rejected on Sepolia). Old juror keys don't exist → retire/spawn confirmed. Pinata JWTs present → restart pending (step 1).
 
 ## Done (task — commit hash — evidence link)
+- (iter 91) Judge fixes ALL 5 done: README (1122236); era toggle + muted retired + E2E#4 minors (36f9916, frontend now handed to Abinav); juror-6 NYJ6 + buy (1122236); per-juror LLM (3284401, live: case 17 shows preferred/fallback); flight cases #15/#16 over x402 settling ~19:47 IST (fdc2219). Render paid path verified: case #17 hired via onrender.com /court/resolve, local runner picked it up. /health remote-runner heartbeat fix d35515e. Vercel redeployed 15:42.
 - (iter 91) Judge fix 1 README consistency + DIVE + live link — 1122236. Judge fix 3: juror-6 (promoted on case 14) ATS token NYJ6 0xcf03…a05d + real buy 0.70 shares by test payer — 1122236 (evidence). Judge fix 2 (on-chain half): stalled #2/#5/#7/#9 cancelled — 1122236. E2E #4 fixes (HashScan tx links, /hcs/:topic/:seq, withdrawn spend) — 3f6f2ab.
 - P1-2 Bloxchain LIVE on Sepolia: account 0xBf94…1C83, policy, allowed setText(juror-a status retired), rejected setResolver (ResourceNotFound) + rejected .eth register (TargetNotWhitelisted) — 9f46fb3 (fresh reviewer APPROVE), evidence + README/runbook 12d10a9.
 - Cases 11 + 12 settled + ENS relayed by runner (11: juror-6 slashed, consensus wrong; 12: all correct) — evidence 12d10a9.
