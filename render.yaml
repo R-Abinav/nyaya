@@ -3,16 +3,22 @@
 # (copy from your local backend/.env). DATABASE_URL: a free Postgres (Render/Neon/Supabase).
 services:
   - type: web
-    name: nyaya-backend
+    name: nyaya-court
     runtime: node
     rootDir: backend
     plan: free
-    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy
+    # The backend reads ABIs from packages/contracts/out (forge build output, not committed), so build them here.
+    buildCommand: curl -sSL https://foundry.paradigm.xyz | bash && $HOME/.foundry/bin/foundryup && (cd ../packages/contracts && $HOME/.foundry/bin/forge build --skip test --skip script) && npm ci && npx prisma generate && npx prisma migrate deploy
     startCommand: node src/server.js
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
+      # API only: the case runner stays on one machine (Render's free tier sleeps after ~15 min idle).
+      - key: RUNNER_ENABLED
+        value: "false"
+      - key: PUBLIC_API_URL
+        value: https://nyaya-court.onrender.com
       - key: FRONTEND_ORIGIN
         sync: false
       - key: DATABASE_URL
