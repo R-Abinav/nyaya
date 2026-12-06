@@ -36,7 +36,7 @@ import { Button, Spinner } from './ui';
 
 const SUPPORTED: Array<[string, string]> = [
   ['rocket-launch', 'Did a specific launch happen in its window? Checked against Launch Library 2.'],
-  ['flight-delay', 'Was a specific flight (by ICAO24 transponder) delayed? Checked against OpenSky.'],
+  ['flight-delay', 'Is a specific aircraft (by ICAO24 transponder) still on the ground at the resolution time? Checked against OpenSky.'],
   ['github-stars', 'Will a repository reach a star threshold by the resolution time? Checked against the GitHub API.'],
 ];
 const CHECKER_URL = 'https://github.com/R-Abinav/nyaya/blob/main/packages/contracts/script/resolver/resolutionChecker.ts';
@@ -440,7 +440,8 @@ const { caseId, openTx, statusUrl } = await res.json(); // poll statusUrl`;
 export function HirePage() {
   const { state, ask, reset } = useQuote();
   const [question, setQuestion] = useState('');
-  const [tab, setTab] = useState<'humans' | 'agents'>('humans');
+  // Agents first: paying over x402 is the Court's own revenue path (a wallet-opened case skips the Court's fee).
+  const [tab, setTab] = useState<'humans' | 'agents'>('agents');
   const [slow, setSlow] = useState(false);
   const now = useNow(1000);
 
@@ -481,7 +482,7 @@ export function HirePage() {
               onChange={e => setQuestion(e.target.value)}
               rows={3}
               maxLength={500}
-              placeholder="Will facebook/react have at least 250000 GitHub stars at resolution time?"
+              placeholder="Will the aircraft with ICAO24 address 484cbb still be on the ground at resolution time?"
               className="mt-2 w-full resize-y rounded border border-line-strong bg-raised px-4 py-3 font-serif text-[18px] leading-7 text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
             />
             <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
@@ -511,7 +512,7 @@ export function HirePage() {
         <aside className="col-span-12 lg:col-span-5">
           <div className="rounded-md border border-line bg-surface">
             <div role="tablist" className="grid grid-cols-2 border-b border-line">
-              {(['humans', 'agents'] as const).map(t => (
+              {(['agents', 'humans'] as const).map(t => (
                 <button
                   key={t}
                   role="tab"
