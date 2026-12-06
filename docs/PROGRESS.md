@@ -1,20 +1,18 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 14:40 IST
+Updated: 2026-12-06 15:20 IST
 
 ## Next up
-**ABINAV'S DECISIONS (14:45 IST, written by his interactive session; read before continuing):**
-- **NEW, TOP PRIORITY: demo slate in `docs/DEMO-MARKETS.md`** (Abinav's brief + engineering notes). Open Hero A (a rocket launch or flight settling 12:00–15:30 UTC) through the Court NOW, then Hero B / jurors-disagree per the notes, then the case-page UI polish if P0 is green. Fill the case IDs + IST settlement times into DEMO-RUNBOOK.md.
-- **Bloxchain (P1-2) is back on.** Sepolia keys exist now (operator has Sepolia ETH; nyaya.eth renewed). Run `packages/contracts` blox:deploy → blox:policy → blox:allowed → blox:rejected, record the real receipts in TESTNET-EVIDENCE.md, and switch README/runbook/jurors panel from "cut" back to real evidence, so the partner picks are Hedera + ENS + Bloxchain. **Timebox: if allowed + rejected are not both confirmed on Sepolia by 16:00 IST, cut it again with the real error in README limitations.** It must not push the 17:00 freeze.
-- Old ETHOnline juror keys don't exist. The retire + spawn of juror-4/5/6 (38b494c) is confirmed as the right call.
-- Pinata: real JWTs landed ~14:55 IST. AGENT_PINATA_JWT and OPERATOR_PINATA_JWT are set in backend/.env and both pass /data/testAuthentication (200); pin scope not yet exercised. The backend needs a restart to load them. Do it after cases 11/12 settle (already planned), then confirm the next case pins its trail + outcome to IPFS (store: 'ipfs').
+(iteration 89, ~15:20 IST Dec 6)
+1. Restart backend (cases 11/12 settled, runner idle) so AGENT_/OPERATOR_PINATA_JWT load; set COURT_COMMIT_WINDOW_SEC/COURT_RESOLUTION_DELAY_SEC so a fresh case settles ~18:30–19:30 IST; hire it with the test payer; confirm trail/outcome pinned to IPFS (store 'ipfs'). Fill DEMO-RUNBOOK §2 with its id.
+2. E2E pass #4 (fresh e2e-tester; include /jurors Bloxchain panel, cases 11/12) before 17:00 freeze; fix journey blockers only.
+3. Final docs: README top, AI_USAGE (Bloxchain fixes), STATUS. Then STATUS: DONE once E2E green.
 
-(iteration 88, ~14:40 IST Dec 6 — KEYS LANDED ~14:05)
-1. Watch cases 11 + 12 through reveal → outcome → settle → ENS relay (runner, automatic). Record settle txs in TESTNET-EVIDENCE.
-2. Commit fleet activateHot fix (fresh reviewer running) and frontend E2E #3 fixes (builder running → reviewer → smoke → commit).
-3. Restart backend once both commits land; run a case scheduled to settle ~18:30–19:30 IST for the recording (COURT_COMMIT_WINDOW_SEC / COURT_RESOLUTION_DELAY_SEC); fill DEMO-RUNBOOK case IDs.
-4. README: replace "pending keys" limitations with real evidence; E2E pass #4 (post-keys) before 17:00 freeze.
+Abinav's 14:45 decisions (handled): Bloxchain reinstated → DONE 15:10 (allowed + 2 rejected on Sepolia). Old juror keys don't exist → retire/spawn confirmed. Pinata JWTs present → restart pending (step 1).
 
 ## Done (task — commit hash — evidence link)
+- P1-2 Bloxchain LIVE on Sepolia: account 0xBf94…1C83, policy, allowed setText(juror-a status retired), rejected setResolver (ResourceNotFound) + rejected .eth register (TargetNotWhitelisted) — 9f46fb3 (fresh reviewer APPROVE), evidence + README/runbook 12d10a9.
+- Cases 11 + 12 settled + ENS relayed by runner (11: juror-6 slashed, consensus wrong; 12: all correct) — evidence 12d10a9.
+- Fleet activateHot fix 6825077; E2E #3 UI fixes 25909e2; README real evidence a5f9d20.
 - Keys landed ~14:05 IST: Court 0.0.11759453 + HCS topics 0.0.11759454/0.0.11759456 + nyaya.eth renewed to 2027-12-06 (human ran bootstrap + ens-recover; evidence 3037607).
 - Fleet turnover: skeptic/pragmatist/maverick retired (keys unavailable), juror-4/5/6.nyaya.eth spawned on probation, ERC-8004 ids 11991-11993 — 38b494c, evidence a8efdba.
 - First x402-hired Court cases: #11 (evidence calls failed: hollow hot wallets, honestly recorded) and #12 (real x402 evidence payments via Blocky402) — a8efdba. Payer = builder-funded test payer 0.0.11759750 (NOT outside revenue).
@@ -50,6 +48,9 @@ Updated: 2026-12-06 14:40 IST
 - (see Next up)
 
 ## Decisions (decision — why)
+- Bloxchain BROADCASTER_ROLE recomputed (keccak256) — @bloxchain/sdk 2.0.2 ROLES export is hex-of-hex (66 bytes), viem rejects it; asserted equal to EngineBlox.BROADCASTER_ROLE.
+- Bloxchain allowed action = governed status write, not a subname spawn — a spawn would create a juror-less subname under nyaya.eth; setText of status is explicitly in the plan's allowed list.
+- Generated BLOX broadcaster/fleet-manager/recovery keys (backend/.env only; recovery key kept as BLOX_RECOVERY_PRIVATE_KEY so recovery is not lost); broadcaster funded 0.02 Sepolia ETH from operator.
 - Spawn funding main 10 / hot 5 / treasury 10 HBAR (AUTOPILOT says 'roughly' 20/10) — operator had 168 HBAR; Hedera gas per commit/reveal is far below 1 HBAR, and case bounties/operator gas need the rest.
 - Builder-funded test payer 0.0.11759750 (6 HBAR from operator) for our own hires; labelled as such in WALLETS.md, evidence and README — never counted as outside revenue.
 - Case stage 'awaiting_outcome' for [resolutionTime, +24h) on non-pre-event cases; 'stalled' only after the contract's GRACE_PERIOD (when cancel() opens) or for pre-event cases — mirrors NyayaResolver exactly.
@@ -74,7 +75,7 @@ Updated: 2026-12-06 14:40 IST
 - All JUROR_*_PK EMPTY, COURT_* EMPTY, all LLM keys EMPTY, NEWSDATA/NEWS keys EMPTY, SEPOLIA_RPC_URL EMPTY.
 
 ## HUMAN NEEDED (exact steps)
-0. **URGENT — nyaya.eth EXPIRED on Sepolia (2026-10-10 20:51 UTC).** ETHRegistry getState → AVAILABLE; latestOwner was the operator 0xbaeE…1a59; juror-a/b/c subnames also expired (findOwner = 0x0). Anyone can register it right now. Fix: fill `OPERATOR_PRIVATE_KEY` + `SEPOLIA_RPC_URL` and make sure 0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59 has ≥0.05 Sepolia ETH (ethglobal.com/faucet or Alchemy faucet); the autopilot then runs `node backend/scripts/fleet.js ens-recover` (renew/re-register parent, then subnames). If you can, renew it yourself in the ENS Sepolia app now.
+0. (resolved 14:05: nyaya.eth renewed to 2027-12-06)
 1. **Fill `backend/.env`** (the file currently has only PORT/NODE_ENV/FRONTEND_ORIGIN/HEDERA_* set):
    - `OPERATOR_PRIVATE_KEY` = the key for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (the deployed Resolver's operator + nyaya.eth owner). With this one key the agent can create the Court account, spawn new jurors and fund them itself.
    - `SEPOLIA_RPC_URL` (Alchemy/Infura Sepolia URL) — needed for ENS + anchor writes.
@@ -84,4 +85,4 @@ Updated: 2026-12-06 14:40 IST
 2. Nothing else needed yet.
 
 ## Cut (task — why — what README says)
-- P1-2 Bloxchain governed account — decided 14:15 IST: plan cut rule (not working by 3 pm); needs BLOX_BROADCASTER_PRIVATE_KEY + operator Sepolia access, neither present and human away until 17:30. Scripts (8b3ad76) kept, unrun. README Partner section + Limitations say 'cut, never run'; runbook selects Hedera + ENS only.
+- (none currently; Bloxchain reinstated and done 15:10 IST)
