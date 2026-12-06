@@ -722,3 +722,17 @@ All amounts are tinybar.
 Test payer top-up: 3 HBAR from the operator (`0.0.10465526@1796549607.727203530`), for recording-time hires.
 
 `GET /hcs/:topicId/:seq` (new) resolves `hcs://` evidence ids from earlier cases into the whole reassembled message, with HashScan and mirror-node links. Example: `/hcs/0.0.11759456/33` returns juror-6's 4-chunk trail for case 12.
+
+## juror-6 becomes investable: ATS share token + first buy (Dec 6, ~15:45 IST)
+juror-6 was promoted from probation after case #14 (3 graded cases; HCS fleet event [0.0.11759456 #43](https://hashscan.io/testnet/transaction/1796550245.397921870)). Its share token was then issued with the existing `packages/contracts/script/ats/issueJurorShareToken.ts`, reusing juror-6's real juror and hot-wallet keys (no throwaway accounts).
+- ATS equity `NYJ6` [`0xcf039Babc2f009C39F0E92F0AB9644D819Dda05d`](https://hashscan.io/testnet/contract/0xcf039Babc2f009C39F0E92F0AB9644D819Dda05d), deployEquity tx [`0x1ad57a20…e01f`](https://hashscan.io/testnet/transaction/0x1ad57a20f5aa62b39bc58ac498eb821d1d35c895791168fdf7992cb01c3ce01f)
+- `JurorShareMarket.registerShareToken` tx [`0xeaae3e57…172d`](https://hashscan.io/testnet/transaction/0xeaae3e57af76cd2f9e3d68d0d0d307dc0ba75cb6b739952edf7580b5028a172d). The control list holds juror-6's key `0xF423…53eC` and its hot wallet `0x027C…6b05` (both checked `true` after registration).
+- `priceOf(juror-6)` = 71,210,000 tinybar (0.7121 ℏ) = BASE_PRICE × (1 + returnBps), with returnBps −2879.
+- First buy: builder test payer `0x9cb3…58b8` bought 0.5 ℏ of shares + a 2% fee and got 0.70 NYJ6. Tx [`0x30fbee4e…5718`](https://hashscan.io/testnet/transaction/0x30fbee4e73f74beb13b2c4d4f81367ed58db83790a3f1f7dce452a13744b5718), status 1.
+
+## Stalled ETHOnline cases cancelled on-chain (Dec 6, ~15:48 IST)
+Cases #2, #5, #7 and #9 never got an outcome during ETHOnline. `NyayaResolver.cancel()` is permissionless once `resolutionTime + GRACE_PERIOD` has passed. It refunds the committed stakes to the juror treasuries. Sent from the operator account:
+- #2 [`0x47d505cc…eeef`](https://hashscan.io/testnet/transaction/0x47d505ccb587d3f2d196683895f35751adb906a458d360b82e044e146952eeef)
+- #5 [`0xf1e3edca…44fe`](https://hashscan.io/testnet/transaction/0xf1e3edca58ba4a349d3e4f186be2b37f4fe71341864969b561f51304cdc144fe)
+- #7 [`0x6baa2bbe…45e8`](https://hashscan.io/testnet/transaction/0x6baa2bbe6d175e01149d5990baf5fc940029580c7e84fda96eacf4212d4145e8)
+- #9 [`0x743dc1b1…4878`](https://hashscan.io/testnet/transaction/0x743dc1b163d04e6730997897f89eb3cee9521d3b017644c47475aa9dba6c4878)
