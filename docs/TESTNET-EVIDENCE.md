@@ -768,3 +768,10 @@ All amounts are tinybar.
 | juror-4 | declined (no commitment) | 0 | 2,800,000 | −2,800,000 | −100% | 0 |
 
 Settle tx prefix `0x0b21019a2b573e7dd60715…`, the same for every row. The full hash is on `/cases/17`.
+
+## Case 18: hired over x402 on the live Render backend, settled in 11 minutes (Dec 6, 17:06–17:17 IST)
+Hired through `https://nyaya-court.onrender.com/court/resolve` with `backend/scripts/hire-nyaya.js` by the builder test payer `0.0.11759750` (builder-funded, **not** outside revenue). Question: "Will the aircraft with ICAO24 address a544ee still be on the ground at resolution time?" (flight-delay; the aircraft was on the ground at Amsterdam when hired).
+- Quote screened by `openai/gpt-oss-120b` via Groq; fee 1.3 HBAR = bounty 1 HBAR + margin 0.3 HBAR.
+- x402 payment [`0.0.7162784@1796556973.600860299`](https://hashscan.io/testnet/transaction/0.0.7162784@1796556973.600860299); case opened [`0x0d1aea42…a452`](https://hashscan.io/testnet/transaction/0x0d1aea424ec101e07304f31fd84b5e81636726949bb8e61cd76dfd7d91e5a452); Court ledger revenue #57, bounty #58 on `0.0.11759454`.
+- Timeline (UTC): opened 11:36:31 → committed 11:37:33 → revealed 11:43:08 (fast answer yes, 60%) → settled 11:47:14.
+- Outcome **no** (operator-reported via the public resolution script), submitOutcome [`0xd7280dbc…c64e`](https://hashscan.io/testnet/transaction/0xd7280dbc41814b8159f906ee3af0dd4ff77c8855e92d244394a5ec2e227bc64e). juror-5 and juror-6 ruled yes and were slashed (−1.134 / −0.694 HBAR); juror-4 declined (no commitment, −0.061 HBAR evidence spend).
