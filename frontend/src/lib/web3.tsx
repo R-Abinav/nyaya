@@ -9,8 +9,8 @@ import { hederaTestnet } from './chains';
 const queryClient = new QueryClient();
 
 // Reown (WalletConnect) project id: public, not a secret. Set VITE_WALLETCONNECT_PROJECT_ID to your own from
-// https://dashboard.reown.com. The old shared id answers 403 for remote config; injected wallets (MetaMask) still work.
-export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || '711edee9393a40fcad9372579b9400df';
+// https://dashboard.reown.com. This default is the project's own Reown project (public id, not a secret).
+export const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || 'a9c2a015e4599fac732959a0b29d64d3';
 
 export const metadata = {
   name: 'Nyaya',
