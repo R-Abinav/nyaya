@@ -141,3 +141,12 @@ Follow the plan's priority order and cut rules. A smaller project that's fully r
 2. Prompts by persona: Skeptic must search for evidence against the leading answer (terms like delayed, postponed, denied, scrubbed) and needs one primary-data tool plus one news source. Pragmatist uses the primary-data tool first and stops once it answers. Maverick uses news and early signals and may decide from the first strong signal.
 3. Never tune prompts or parameters so that a specific juror wins a demo case. Each juror's return stays return on capital (equal starting treasury and maximum stake).
 4. Run one real case after the change and check the jurors' verdicts and providers differ in the trail. If the change breaks anything, revert it and note the revert in PROGRESS.md.
+
+## PRIORITY UPDATE (Dec 6, 3:20 pm IST): judge review fixes, in this order. Read docs/JUDGE-REVIEW.md.
+This replaces the order in the 3 pm update above (its juror-diversity content is now item 4). **Exception:** opening the item-5 demo cases takes minutes and depends on real launch and flight times. If waiting would miss a suitable launch or flight, open them first. Never drop item 5. Case #13 (github-stars) is not the recording hero.
+1. README consistency: the fleet and Bloxchain are live (fix the before/after rows), remove stale "pending" lines, and add DIVE (ETHGlobal Cannes 2026 finalist) to Prior art with the one-line difference: money at stake + slashing, paid evidence trails, investable jurors, a Court with a real P&L.
+2. Default every case list to Agentic Markets-era cases, with a visible "Show ETHOnline cases" toggle. If NyayaResolver's cancellation path allows it, cancel the stalled ETHOnline cases #2/#5/#7/#9 on-chain. Show retired jurors as muted "retired", not struck through.
+3. Make one live juror investable: if juror-4/5/6 can reach 3 graded cases with short-schedule cases, issue the ATS share token for the best one with the existing script. Otherwise state exactly when probation ends on the Jurors page.
+4. Per-juror primary LLM provider (skeptic line Gemini, pragmatist line Groq, maverick line OpenRouter) with fallback, shown on each verdict card. Never tune prompts so that a specific juror wins.
+5. Open 1–2 rocket-launch or flight-delay cases (not github-stars) that settle between 6:30 and 8:00 pm IST, at least one via /court/resolve. Put case #11 (consensus YES, outcome NO, juror-6 slashed) in DEMO-RUNBOOK as the hero clip.
+If time runs out, stop in this order and never leave the app broken at the freeze.
