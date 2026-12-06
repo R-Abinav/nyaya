@@ -58,6 +58,9 @@ app.use((req, res, next) => {
 // Court API (quote, x402-gated resolve, cases, ledger, verdicts). Routes carry their full paths.
 app.use(require('./routes/courtRoutes'));
 
+// Discovery card for other agents (/.well-known/agent-card.json).
+app.use(require('./routes/agentCard'));
+
 // Routes
 app.use('/', routes);
 app.use((error, req, res, next) => {

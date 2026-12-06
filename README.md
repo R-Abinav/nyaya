@@ -69,6 +69,8 @@ Full contract: [`docs/API-COURT.md`](./docs/API-COURT.md). All amounts are tinyb
 
 Supported case types (exactly what the public checker can re-check): `rocket-launch` (Launch Library 2), `flight-delay` (OpenSky), `github-stars` (GitHub REST).
 
+**Discovery.** `GET /.well-known/agent-card.json` (alias `/.well-known/agent.json`) is an A2A-style card listing the Court's skills (`nyaya.quote`, `nyaya.resolve`, `nyaya.case`), endpoints, supported case types and the live x402 price read from the Court's balance. It describes the plain HTTP + x402 interface; Nyaya is not a full A2A JSON-RPC server.
+
 ## Which chain holds what
 
 - **Hedera testnet: money, tokens, ledgers.** `JurorTreasury`, `NyayaResolver` (commit-reveal, stakes, settlement), ATS juror share tokens and `JurorShareMarket`, all x402 settlement, the Court's account, and the two HCS topics (Court ledger, verdict log).
