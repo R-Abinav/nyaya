@@ -1,24 +1,25 @@
 # Nyaya — status for Abinav
-Updated: 2026-12-06 14:30 IST (iteration 88)
+Updated: 2026-12-06 ~14:45 IST (iteration 88)
 
-## ⚠️ Blocking: backend/.env still has no keys (re-checked 13:45 IST Dec 6)
-Empty: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
-Nothing can be signed on Hedera or Sepolia and no juror/intake LLM call can run until they're filled.
-**One key unlocks most of it:** `OPERATOR_PRIVATE_KEY` for `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (Hedera `0.0.10465526`, ~219 HBAR; also holds 0.079 Sepolia ETH — enough to renew nyaya.eth). With it the autopilot creates the Court account + HCS topics, renews nyaya.eth, retires the keyless jurors and spawns + funds new ones.
+## ✅ Keys landed (~14:05 IST) — the Court is live on testnet
+- **Court** `0.0.11759453`, HCS ledger `0.0.11759454`, verdicts `0.0.11759456`; **nyaya.eth renewed** to 2027-12-06 (your bootstrap + ens-recover run).
+- **Fleet turnover:** the 3 ETHOnline jurors were retired ("keys unavailable"; history + shares kept). **juror-4/5/6.nyaya.eth** were spawned on probation, with ERC-8004 ids 11991–11993. Txs are in `docs/TESTNET-EVIDENCE.md`; addresses in `docs/WALLETS.md`.
+- **First x402-hired cases:**
+  - **#11**: evidence calls failed. The new hot wallets were "hollow" Hedera accounts; the failure is recorded honestly. Fixed in 6825077, and spawn now completes them automatically.
+  - **#12**: **real x402 evidence payments** through Blocky402, with different call counts per juror. NO consensus 73.1%.
+  - Both were paid by our **builder-funded test payer `0.0.11759750`**, so they are NOT outside revenue.
+  - The runner is driving both to outcome + settlement now. Watch http://localhost:5173/cases/12.
+- Intake is live on Groq (`openai/gpt-oss-120b`). It rejects coin flips and already-decided thresholds. Jurors answered with Nemotron free via OpenRouter.
 
-### The moment you paste the keys (takes ~5 min, all real testnet)
-```bash
-cd backend
-node scripts/bootstrap.js --dry-run   # operator audit vs on-chain roles, no writes
-node scripts/bootstrap.js             # creates + funds the Court account (50 HBAR), writes COURT_* and HCS topic ids to .env
-node scripts/fleet.js ens-recover     # renews nyaya.eth + juror subnames on Sepolia (needs SEPOLIA_RPC_URL)
-node scripts/fleet.js plan            # retire keyless jurors, spawn + fund replacements
-# restart the backend (npm run dev), then open a first case:
-QUOTE_ONLY=1 node scripts/hire-nyaya.js && node scripts/hire-nyaya.js
-```
+## ⚠️ Usage limit
+The Claude account hit its 5-hour limit at ~14:40 IST for subagents (resets **18:40 IST**). The last frontend commit (25909e2) was verified by build, grep and a browser smoke test instead of a fresh reviewer. If the autopilot goes quiet before 18:40, that's why.
 
-## ⚠️ nyaya.eth EXPIRED on Sepolia (2026-10-10) — anyone can register it
-Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + SEPOLIA_RPC_URL are in: `cd backend && node scripts/fleet.js ens-recover`.
+## Your steps at checkpoint 2 (in order)
+1. **Live demo link (required for ENS):** `docs/DEMO-RUNBOOK.md` §0b (Neon/Render + Vercel). Run only ONE case runner: once Render runs, start local with `RUNNER_ENABLED=false`. Your `DATABASE_URL` already points at Render Postgres.
+   - If the Render backend is already up with the operator/Court keys, the two runners share a DB. Juror keys (JUROR_4/5/6_*) exist only in local `backend/.env`, so copy them to Render if Render should run the jurors.
+2. **Outside payer** (Hedera "Most Profitable Agent"): someone else runs `node backend/scripts/hire-nyaya.js` against the public URL. The script now warns if their account is hollow.
+3. **Record:** runbook §0 + §3 (start a fresh case ~10 min before the case clip; the default schedule settles in ~10 min).
+4. **Select only Hedera + ENS** (Bloxchain cut).
 
 ## What works now (local: backend :3000, frontend :5173)
 - UI revamp committed (c624a94): Home, **Hire the Court** (/hire), **Court ledger** (/ledger), cases + case timeline. Every number from chain/backend; missing config shows the real error, never a fake number.
