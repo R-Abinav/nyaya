@@ -2,6 +2,7 @@ const express = require('express');
 const { getResolverContract } = require('../config/contracts');
 const { getAllJurorIds, getJuror } = require('../config/jurors');
 const { queryResolverEvents } = require('../config/resolverLogs');
+const { caseEra } = require('../services/court/era');
 const router = express.Router();
 
 
@@ -64,7 +65,7 @@ router.get('/', async (req, res) => {
     
     const eventMap = new Map();
     for (const event of openedEvents) {
-      eventMap.set(Number(event.args.caseId), event.args);
+      eventMap.set(Number(event.args.caseId), { ...event.args.toObject(), blockNumber: event.blockNumber });
     }
 
     const cases = [];
@@ -88,6 +89,7 @@ router.get('/', async (req, res) => {
         id: i.toString(),
         title: question,
         caseType,
+        era: caseEra(openedEvent ? openedEvent.blockNumber : null),
         status,
         bounty: Number(caseData.bounty) / 1e8, // HBAR has 8 decimals
         startsAt: new Date(Number(caseData.commitDeadline) * 1000).toISOString(),
@@ -122,6 +124,7 @@ router.get('/:id', async (req, res) => {
     
     const openedEvents = await queryResolverEvents('CaseOpened', { caseId: BigInt(caseId) }, { refreshIfEmpty: true });
     const openedEvent = openedEvents.length > 0 ? openedEvents[0].args : null;
+    const openedBlock = openedEvents.length > 0 ? openedEvents[0].blockNumber : null;
     
     const question = openedEvent ? openedEvent.question : `Case #${caseId}`;
     const caseType = openedEvent ? openedEvent.caseType : 'unknown';
@@ -140,6 +143,7 @@ router.get('/:id', async (req, res) => {
       id: caseId.toString(),
       title: question,
       caseType,
+      era: caseEra(openedBlock),
       status,
       bounty: Number(caseData.bounty) / 1e8,
       startsAt: new Date(Number(caseData.commitDeadline) * 1000).toISOString(),

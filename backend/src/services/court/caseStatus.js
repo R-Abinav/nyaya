@@ -11,6 +11,7 @@ const env = require('../../config/env');
 const prisma = require('../../db');
 const { getResolverContract } = require('../../config/contracts');
 const { allResolverEvents } = require('../../config/resolverLogs');
+const { caseEra } = require('./era');
 const { getAllJurorIds, getJuror } = require('../../config/jurors');
 
 const RULING = ['none', 'no', 'yes'];
@@ -204,6 +205,7 @@ async function getCaseStatus(caseIdInput, options = {}) {
     onChainQuestion: opened ? opened.args.question : null,
     params,
     caseType: opened ? opened.args.caseType : null,
+    era: caseEra(opened ? opened.blockNumber : null),
     status,
     opener: struct.opener,
     bountyTinybar: struct.bounty.toString(),
