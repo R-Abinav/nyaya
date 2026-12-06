@@ -77,9 +77,9 @@ Source: research across 29 ETHGlobal events in 2024–2026 plus all 74 prize win
 ### P0 — must ship (target: done by Dec 6, 8 am IST)
 
 **P0-0 · Housekeeping (15 min)**
-- [ ] `git tag pre-agentic-markets f79ee88 && git push --tags`. Work on `main` with small commits (or a short-lived branch merged often).
-- [ ] Fix `.claude/rules/*.md` `paths:` to the real folders (`frontend/**`, `backend/**`, `packages/contracts/**`). Remove rules about the subgraph or MCP server that don't exist (or mark them "not built").
-- [ ] Create `AI_USAGE.md` if it's missing, and commit this plan file.
+- [x] `git tag pre-agentic-markets f79ee88 && git push --tags`. Work on `main` with small commits (or a short-lived branch merged often).
+- [x] Fix `.claude/rules/*.md` `paths:` to the real folders (`frontend/**`, `backend/**`, `packages/contracts/**`). Remove rules about the subgraph or MCP server that don't exist (or mark them "not built").
+- [x] Create `AI_USAGE.md` if it's missing, and commit this plan file.
 - **Done when:** the tag is on GitHub and the rules load.
 
 **P0-1 · Court agent identity and wallet (30 min)**
@@ -108,7 +108,7 @@ Source: research across 29 ETHGlobal events in 2024–2026 plus all 74 prize win
 
 **P0-4 · Remove the dummy payment path. Every evidence call is real x402 (1–2 h)**
 - [ ] Today only `search_news` is real x402. Put **every** evidence tool (`get_launch_status`, `get_flight_status`, `get_weather`, `get_repo_stars`, `get_repo_activity`) behind real x402 routes in `x402HederaGateway.js`, priced per call.
-- [ ] Delete `x402Gateway.js` and every `approved_dummy` / `mode: 'dummy'` branch in `jurorAgent.js`, plus `DUMMY_X402_COST_HBAR`. If an upstream API or payment fails, the juror records the failure and may decline to rule. **No fallback.**
+- [x] Delete `x402Gateway.js` and every `approved_dummy` / `mode: 'dummy'` branch in `jurorAgent.js`, plus `DUMMY_X402_COST_HBAR`. If an upstream API or payment fails, the juror records the failure and may decline to rule. **No fallback.**
 - [ ] Each paid evidence call is logged as a cost on the ledger, attributed to the juror and case.
 - **Done when:** `grep -ri "dummy" backend/src` returns nothing, and a case shows real x402 tx IDs for at least 2 different tools.
 
@@ -124,8 +124,8 @@ Source: research across 29 ETHGlobal events in 2024–2026 plus all 74 prize win
 - **Done when:** a case opened through `/court/resolve` reaches `settled` with no human touching anything, and the ENS stats update.
 
 **P0-6 · Remove legacy outcome betting (45 min)**
-- [ ] Unmount the betting routes (`marketRoutes`, `walletRoutes`, `authRoutes`, `performanceRoutes`, `predictionRoutes`, `aiBet*`) and delete their UI entry points. They contradict "nobody bets on outcomes" and confuse judges.
-- [ ] Leave the Prisma models unless they're trivial to remove (no time for migrations). Stop the seed script from creating fake `AiAccount` balances. Those 50,000 seeded balances count as mock data.
+- [x] Unmount the betting routes (`marketRoutes`, `walletRoutes`, `authRoutes`, `performanceRoutes`, `predictionRoutes`, `aiBet*`) and delete their UI entry points. They contradict "nobody bets on outcomes" and confuse judges.
+- [x] Leave the Prisma models unless they're trivial to remove (no time for migrations). Stop the seed script from creating fake `AiAccount` balances. Those 50,000 seeded balances count as mock data.
 - **Done when:** the app has no outcome-betting surface and no seeded balances.
 
 **P0-7 · Deploy (1 h; needed for outside callers and for ENS's live demo)**

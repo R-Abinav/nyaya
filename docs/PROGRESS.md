@@ -1,14 +1,20 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 08:55 IST
+Updated: 2026-12-06 09:40 IST
 
 ## Next up
-(iteration 62, 08:45 IST Dec 6 — keys STILL EMPTY; no commits since 04:45, iterations 35-61 left no trace)
-1. Uncommitted builder work (runner P0-5, fleet P1-1, Bloxchain P1-2 scripts, LL2 fix, trail sealing) build-checks clean: backend modules load, frontend tsc clean, contracts `tsc -p .` clean. Fresh reviewers (backend; bloxchain+frontend) running 08:55. Then fix blockers → commit by area → push. **If this run dies: commit what's in the tree by area right away (build check first) — don't let it sit again.**
-2. Full E2E pass #1 (fresh e2e-tester) against local backend+frontend, real chain reads.
-3. DEMO-RUNBOOK draft (must exist before 5 pm freeze), STATUS.md.
-4. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain.
+(iteration 62, 09:40 IST Dec 6 — keys STILL EMPTY)
+1. E2E pass #1 running (fresh e2e-tester) → docs/e2e/2026-12-06-0930/REPORT.md. Fix every journey-blocking bug it finds (frontend/** and backend routes), smoke-check, commit.
+2. Fleet UI honesty: old jurors show `active` in /fleet though their keys are unavailable. Audit already knows (keys missing). Consider surfacing audit's "keys unavailable" on cards without faking a retirement (retire needs operator key for ENS/HCS).
+3. Bloxchain on Fleet page: UI reads deployments/bloxchain-sepolia.json via backend once real evidence exists; show "not deployed yet" otherwise.
+4. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
+5. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E, STATUS.
 
 ## Done (task — commit hash — evidence link)
+- Runner hardening: staticCall preflight, parked operator steps, ENS relay skips while nyaya.eth expired (live-verified expired) — 1e207a0.
+- P0-5 automatic runner (scan/investigate/commit/reveal/check/settle/relay; trail sealed until commit deadline; LL2 abbrev fix; relay preflight) — a80a065. Reviewed twice (fresh). Testnet case run pending keys.
+- P1-1 fleet manager (audit/retire/spawn/ens-recover/evaluate CLI + read-only /fleet API; fleet.json identities) — 05134a0. Writes pending keys.
+- P1-2 Bloxchain scripts (official catalog addresses, independent receipt check before evidence, fork RPC refused) — 8b3ad76. Not run: keys pending.
+- DEMO-RUNBOOK draft — b5aa756.
 - README rewrite (before/after, Court flow, limitations) + AI_USAGE — 8e2ab37.
 - UI revamp (Home, /hire, /ledger, case timeline) + frontend review fixes, routes wired — c624a94. Smoke: pages render, real 'Court not configured' errors, no fake numbers (logs/smoke-*.png).
 - P0-0 tag `pre-agentic-markets` → f79ee88 already on origin (verified `git ls-remote --tags`).
