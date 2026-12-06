@@ -21,7 +21,7 @@ type Row =
 /** Where an unsettled on-chain case stands: the shared stage rule (chainCaseStage) used by every page. */
 function docketState(c: Case, now: number): { label: string; tone: string; title?: string } {
   const st = chainCaseStage(c, now);
-  return { label: STAGE_TEXT[st], tone: st === 'stalled' || st === 'awaiting_settlement' ? 'text-pending' : 'text-ink-2', title: st === 'stalled' ? stalledText(c.resolvesAt, c.era, now) : undefined };
+  return { label: STAGE_TEXT[st], tone: st === 'stalled' || st === 'awaiting_settlement' || st === 'awaiting_outcome' ? 'text-pending' : 'text-ink-2', title: st === 'stalled' ? stalledText(c.resolvesAt, c.era, now) : undefined };
 }
 
 /** Cases still open on NyayaResolver, so the panel never claims an empty docket while cases are unsettled. */

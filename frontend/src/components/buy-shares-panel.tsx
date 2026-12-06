@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { JurorMarket, ChainConfig } from '../types';
-import { parseUnits } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 import { useBuyShares, useSellShares, useShareBalance } from '../lib/hooks';
 import { HEDERA_CHAIN_ID } from '../lib/chains';
 import { explorerUrl } from '../lib/format';
@@ -151,7 +151,9 @@ function SellShares({ juror, marketAddress, priceHbar }: { juror: JurorMarket; m
   const { sell, phase, error, hash, reset } = useSellShares(marketAddress);
   const [amount, setAmount] = useState('');
   const raw = balance.data as bigint | undefined;
-  const held = raw !== undefined && decimals !== null ? Number(raw) / 10 ** decimals : undefined;
+  // Exact decimal string (no float rounding, no 1e-8 notation) so "max" always parses back to <= raw.
+  const heldText = raw !== undefined && decimals !== null ? formatUnits(raw, decimals) : undefined;
+  const held = heldText !== undefined ? Number(heldText) : undefined;
   let sharesRaw: bigint | null = null;
   try {
     sharesRaw = decimals !== null && Number(amount) > 0 ? parseUnits(amount, decimals) : null;
@@ -167,14 +169,14 @@ function SellShares({ juror, marketAddress, priceHbar }: { juror: JurorMarket; m
       <p className="text-[10px] uppercase tracking-widest text-muted-fg">Sell shares</p>
       <p className="text-xs text-muted-fg">
         You hold{' '}
-        {balance.isLoading ? '…' : balance.error ? <span className="text-incorrect">balance unreadable: {balance.error.message.split('\n')[0]}</span> : held !== undefined ? <span className="font-mono text-ink">{held}</span> : '—'}{' '}
+        {balance.isLoading ? '…' : balance.error ? <span className="text-incorrect">balance unreadable: {balance.error.message.split('\n')[0]}</span> : held !== undefined ? <span className="font-mono text-ink">{heldText}</span> : '—'}{' '}
         shares (balanceOf on the juror's ATS token).
       </p>
       {held !== undefined && held > 0 && (
         <>
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <Input type="number" min="0" step={decimals ? 1 / 10 ** decimals : 1} value={amount} onChange={e => setAmount(e.target.value)} disabled={isBusy} aria-label="Shares to sell" placeholder="shares" />
-            <button type="button" className="px-2 text-xs text-muted-fg underline decoration-dotted hover:text-ink" onClick={() => setAmount(String(held))} disabled={isBusy}>max</button>
+            <button type="button" className="px-2 text-xs text-muted-fg underline decoration-dotted hover:text-ink" onClick={() => setAmount(heldText ?? '')} disabled={isBusy}>max</button>
           </div>
           {proceeds !== null && (
             <p className="text-xs text-muted-fg">≈ {proceeds.toFixed(4)} HBAR after the 2% fee, at {priceHbar?.toFixed(4)} HBAR/share, paid from this juror's redemption reserve</p>

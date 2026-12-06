@@ -16,6 +16,7 @@ const CASE_STATUS: Record<string, { tone: PillTone; label: string; glyph?: strin
   // Derived from the case's own schedule + flags (caseStage below)
   stalled: { tone: 'pending-outline', label: 'Stalled', glyph: '◌' },
   awaiting_settlement: { tone: 'pending', label: 'Outcome in, awaiting settlement' },
+  awaiting_outcome: { tone: 'pending', label: 'Awaiting outcome' },
   // GET /cases (chain list) coarse states
   upcoming: { tone: 'pending', label: 'Commit open' },
   active: { tone: 'pending', label: 'In progress' },
@@ -41,19 +42,28 @@ export const RULING_FROM_ENUM: Record<number, Ruling> = { 0: 'none', 1: 'no', 2:
  * Where a case stands, from the resolver's own flags and schedule:
  *  - settled / cancelled: final
  *  - awaiting_settlement: an outcome is on-chain but the case is not settled yet
- *  - stalled: not settled, not cancelled, no outcome, and past its resolution time
+ *  - awaiting_outcome: past its resolution time with no outcome yet, but still inside the contract's 24h
+ *    GRACE_PERIOD in which the runner submits it (Agentic Markets cases only)
+ *  - stalled: no outcome and past the grace period (cancel() is callable), or a pre-event case past its
+ *    resolution time (the runner never drives those)
  *  - commit_open / reveal_window: still inside its schedule
  */
-export type CaseStage = 'commit_open' | 'reveal_window' | 'awaiting_settlement' | 'stalled' | 'settled' | 'cancelled';
+export type CaseStage = 'commit_open' | 'reveal_window' | 'awaiting_outcome' | 'awaiting_settlement' | 'stalled' | 'settled' | 'cancelled';
+
+/** NyayaResolver.GRACE_PERIOD: submitOutcome is accepted in [resolutionTime, resolutionTime + 24h). */
+export const GRACE_PERIOD_MS = 24 * 3600 * 1000;
 
 export function caseStage(
-  s: { settled: boolean; cancelled: boolean; outcomeReported: boolean; commitDeadline: string; resolutionTime: string },
+  s: { settled: boolean; cancelled: boolean; outcomeReported: boolean; commitDeadline: string; resolutionTime: string; preEvent?: boolean | null },
   now: number,
 ): CaseStage {
   if (s.settled) return 'settled';
   if (s.cancelled) return 'cancelled';
   if (s.outcomeReported) return 'awaiting_settlement';
-  if (now >= new Date(s.resolutionTime).getTime()) return 'stalled';
+  const resolveMs = new Date(s.resolutionTime).getTime();
+  if (now >= resolveMs) {
+    return s.preEvent !== true && now < resolveMs + GRACE_PERIOD_MS ? 'awaiting_outcome' : 'stalled';
+  }
   if (now < new Date(s.commitDeadline).getTime()) return 'commit_open';
   return 'reveal_window';
 }
@@ -62,7 +72,7 @@ export function caseStage(
 export function chainCaseStage(c: Case, now: number): CaseStage {
   const done = c.status === 'resolved';
   return caseStage(
-    { settled: done && c.outcome !== 0, cancelled: done && c.outcome === 0, outcomeReported: c.outcome !== 0, commitDeadline: c.startsAt, resolutionTime: c.resolvesAt },
+    { settled: done && c.outcome !== 0, cancelled: done && c.outcome === 0, outcomeReported: c.outcome !== 0, commitDeadline: c.startsAt, resolutionTime: c.resolvesAt, preEvent: c.era?.preEvent },
     now,
   );
 }
@@ -76,6 +86,7 @@ export function courtCaseStage(c: CourtCaseDetail, now: number): CaseStage {
       outcomeReported: Boolean(c.outcome) || c.status === 'outcome',
       commitDeadline: c.schedule.commitDeadline,
       resolutionTime: c.schedule.resolutionTime,
+      preEvent: c.era?.preEvent,
     },
     now,
   );
@@ -84,8 +95,9 @@ export function courtCaseStage(c: CourtCaseDetail, now: number): CaseStage {
 export const STAGE_TEXT: Record<CaseStage, string> = {
   commit_open: 'commit window open',
   reveal_window: 'reveal window, awaiting resolution time',
+  awaiting_outcome: "past resolution time, awaiting the operator's outcome (24h window)",
   awaiting_settlement: 'outcome reported by operator, awaiting settlement',
-  stalled: 'stalled: past resolution time, no outcome submitted',
+  stalled: 'stalled: no outcome submitted in time',
   settled: 'settled',
   cancelled: 'cancelled',
 };
@@ -99,7 +111,10 @@ export function daysPast(resolutionTime: string, now: number): number {
 export function stalledText(resolutionTime: string, era: CaseEra | undefined, now: number): string {
   const d = daysPast(resolutionTime, now);
   const by = d >= 1 ? `by ${d} day${d === 1 ? '' : 's'}` : 'by under a day';
-  return `Past resolution time ${by}, no outcome submitted${era?.preEvent ? '; the runner does not drive pre-event cases' : ''}.`;
+  const why = era?.preEvent
+    ? '; the runner does not drive pre-event cases'
+    : d >= 1 ? '; the 24h outcome window has closed, so anyone can cancel() and every stake is refunded' : '';
+  return `Past resolution time ${by}, no outcome submitted${why}.`;
 }
 
 // ─── Pre-event (ETHOnline prior work) ───────────────────────────────────────

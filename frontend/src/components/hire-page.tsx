@@ -343,7 +343,8 @@ function AgentPanel({ quote, question }: { quote: QuoteResponse | undefined; que
   const court = health.data?.court;
   const payTo = court && 'accountId' in court ? court.accountId : null;
   const asked = question.trim();
-  const q = asked.replace(/'/g, "'\\''").replace(/"/g, '\\"');
+  // JSON-escape backslashes and double quotes first, then escape single quotes for the single-quoted shell string.
+  const q = asked.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/'/g, "'\\''");
   // Step 1 stores the quote id in a shell variable; step 2 sends it inside double quotes so $QUOTE_ID expands.
   // With a live quote on screen, step 1 is just that id (the request has already been made).
   const step1 = quote
@@ -367,11 +368,14 @@ echo "$QUOTE_ID"`;
 
 # 2. Resolve. Without payment this answers 402 with the
 #    x402 requirements (Hedera testnet, payTo = the Court).
-#    Stops here if step 1 returned no quote id (rejected or unconfigured).
-[ -n "$QUOTE_ID" ] && [ "$QUOTE_ID" != "null" ] || exit 1
-curl -i -X POST ${base}/court/resolve \\
-  -H 'Content-Type: application/json' \\
-  -d "{\\"quoteId\\": \\"$QUOTE_ID\\"}"`;
+#    Skipped if step 1 returned no quote id (rejected or unconfigured).
+if [ -z "$QUOTE_ID" ] || [ "$QUOTE_ID" = "null" ]; then
+  echo "no quote id (rejected or Court not configured); rerun step 1 without | jq to see why" >&2
+else
+  curl -i -X POST ${base}/court/resolve \\
+    -H 'Content-Type: application/json' \\
+    -d "{\\"quoteId\\": \\"$QUOTE_ID\\"}"
+fi`;
 
   const js = `// npm i @x402/fetch @x402/hedera   (Node 18+)
 import { wrapFetchWithPaymentFromConfig } from '@x402/fetch';

@@ -113,7 +113,7 @@ export function JurorDetailPage() {
           <div>
             <div className="flex flex-wrap items-center gap-4">
               <h1 className="font-serif text-4xl text-ink sm:text-5xl">{juror.name}</h1>
-              {fj ? <FleetStatusBadge status={fj.status} keysAvailable={aj?.keysAvailable} /> : fleet.error && !fleet.data ? <span className="font-mono text-micro text-slashed">status unavailable</span> : null}
+              {fj ? <FleetStatusBadge status={fj.status} keysAvailable={aj?.keysAvailable} auditPending={!audit.data && !audit.error} /> : fleet.error && !fleet.data ? <span className="font-mono text-micro text-slashed">status unavailable</span> : null}
             </div>
             <p className="mt-2 text-xs"><EnsName name={fj?.ensName ?? juror.ensName} audit={audit.data} /></p>
             <EnsExpiredNote audit={audit.data} className="mt-3 max-w-xl" />

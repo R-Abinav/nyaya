@@ -151,8 +151,8 @@ export function CasesPage() {
                           <CaseStatusPill status="cancelled" />
                         ) : b === 'stalled' ? (
                           <span title={stalledText(c.resolvesAt, c.era, now)}><CaseStatusPill status="stalled" /></span>
-                        ) : stage === 'awaiting_settlement' ? (
-                          <CaseStatusPill status="awaiting_settlement" />
+                        ) : stage === 'awaiting_settlement' || stage === 'awaiting_outcome' ? (
+                          <CaseStatusPill status={stage} />
                         ) : (
                           <CaseStatusPill status={cc?.status && cc.status !== 'opened' ? cc.status : c.status} />
                         )}

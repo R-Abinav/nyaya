@@ -31,7 +31,7 @@ The new work for ETHGlobal Agentic Markets was built with **Claude Code** (Anthr
 All of the following were written by Claude Code, reviewed by a separate reviewer agent, and run against Hedera testnet and Sepolia where keys allowed. Testnet runs still waiting on keys are marked pending in the README.
 
 - **Court** (`backend/src/services/court/*`, `backend/src/routes/courtRoutes.js`): Court signer, question intake and screening, adaptive pricing, quotes, the x402 payment gate for `/court/resolve`, case opener, case status, HCS client, ledger, verdict log, and `hcs://` evidence trails.
-- **Scripts:** `backend/scripts/createTopics.js` and `backend/scripts/hire-nyaya.js`. `backend/scripts/runFullCase.js` was refactored to be callable as a function.
+- **Scripts:** `backend/scripts/createTopics.js`, `backend/scripts/hire-nyaya.js` and `backend/scripts/bootstrap.js` (one-command operator audit + Court account + HCS topics). `backend/scripts/runFullCase.js` was refactored to be callable as a function.
 - **x402 for every evidence tool** (`backend/src/services/x402HederaGateway.js`, `jurorAgent.js`). Removal of the dummy payment path (`x402Gateway.js`).
 - **LLM provider fallback chain** (`backend/src/services/llmService.js`): OpenRouter, then Groq, then Gemini, with provider and model attribution.
 - **Automatic case runner** (`backend/src/services/runner/*`, Prisma migration `0004_runner_case`).

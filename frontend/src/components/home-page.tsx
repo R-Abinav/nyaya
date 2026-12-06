@@ -95,7 +95,8 @@ export function HomePage() {
   const cancelled = stages.filter(s => s === 'cancelled').length;
   const stalled = stages.filter(s => s === 'stalled').length;
   const awaitingSettlement = stages.filter(s => s === 'awaiting_settlement').length;
-  const open = stages.filter(s => s === 'commit_open' || s === 'reveal_window').length;
+  // "In progress" = everything not final and not stalled, the same bucket /cases uses.
+  const open = stages.filter(s => s === 'commit_open' || s === 'reveal_window' || s === 'awaiting_outcome' || s === 'awaiting_settlement').length;
 
   const js = jurors.data?.jurors ?? [];
   // Serving = active + probation in the fleet registry (GET /fleet). Until /fleet answers, count registered jurors.
@@ -168,7 +169,7 @@ export function HomePage() {
           error={cases.error}
           onRetry={cases.reload}
           value={cases.data ? resolved : undefined}
-          sub={cases.data ? `${open} in progress · ${awaitingSettlement ? `${awaitingSettlement} outcome in, awaiting settlement · ` : ''}${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
+          sub={cases.data ? `${open} in progress${awaitingSettlement ? ` (${awaitingSettlement} awaiting settlement)` : ''} · ${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
           source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
         />
         <StatTile

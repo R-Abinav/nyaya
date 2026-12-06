@@ -67,8 +67,12 @@ const STATUS_TONE: Record<string, PillTone> = { active: 'accent', probation: 'pe
 
 /** Registry status. When the live audit says this server has no keys for the juror, the registry status is
  *  shown muted next to an amber "inoperable" pill, so a green ACTIVE never sits beside "keys unavailable". */
-export function FleetStatusBadge({ status, keysAvailable }: { status: string | undefined; keysAvailable?: boolean }) {
+export function FleetStatusBadge({ status, keysAvailable, auditPending = false }: { status: string | undefined; keysAvailable?: boolean; auditPending?: boolean }) {
   if (!status) return null;
+  // Until /fleet/audit answers, don't show a green "active" that the key audit might contradict a moment later.
+  if (auditPending && keysAvailable === undefined && status !== 'retired') {
+    return <StatusPill tone="neutral" glyph="◌">{status} · checking keys</StatusPill>;
+  }
   if (keysAvailable === false && status !== 'retired') {
     return (
       <span className="inline-flex flex-wrap items-center gap-2">

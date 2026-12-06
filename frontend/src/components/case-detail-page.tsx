@@ -321,7 +321,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
           </h2>
           <div className="flex shrink-0 items-center gap-2">
             <PreEventChip era={c.era} />
-            <CaseStatusPill status={stalled ? 'stalled' : stage === 'awaiting_settlement' ? 'awaiting_settlement' : c.status} />
+            <CaseStatusPill status={stalled ? 'stalled' : stage === 'awaiting_settlement' || stage === 'awaiting_outcome' ? stage : c.status} />
           </div>
         </div>
         {stalled && (

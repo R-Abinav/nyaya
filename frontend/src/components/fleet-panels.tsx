@@ -177,11 +177,12 @@ export function GovernancePanel() {
         {g =>
           !g.deployed ? (
             <div className="flex flex-col gap-2">
-              <StatusPill tone="pending">not deployed yet</StatusPill>
+              <StatusPill tone="neutral" glyph="○">not deployed · cut from this submission</StatusPill>
               <p className="text-sm text-ink-2">{g.error ?? g.reason}</p>
               <p className="text-micro text-ink-3">
-                Planned: a Bloxchain governed account (official Sepolia factory) holds the fleet manager's authority over nyaya.eth
-                subnames. It would be allowed to spawn juror subnames, and changes to the parent name would be rejected on-chain.
+                Designed but never run: a Bloxchain governed account (official Sepolia factory) would hold the fleet manager's authority
+                over nyaya.eth subnames, allowed to spawn juror subnames, with parent-name changes rejected on-chain. The scripts are in
+                packages/contracts/script/bloxchain; no Sepolia keys were available before the cut-off, so no tx exists.
               </p>
             </div>
           ) : (

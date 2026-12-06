@@ -8,8 +8,8 @@ export interface CaseEra {
   preEvent: boolean | null;
   label: string;
   note?: string;
-  openBlock: number | null;
-  eventStartBlock: number | null;
+  openBlock?: number | null;
+  eventStartBlock?: number | null;
 }
 
 /** Real, on-chain-sourced per-juror participation in a case — commit/reveal tx hashes and ruling, from
