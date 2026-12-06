@@ -61,7 +61,7 @@ export function EnsName({ name, audit, className = '', link = true }: { name: st
       </span>
     );
   }
-  if (s?.registered && link) return <ExtLink href={`https://sepolia.app.ens.domains/${name}`} className={`font-mono ${className}`}>{name}</ExtLink>;
+  if (s?.registered && link) return <ExtLink href={ENS_RESOLVER_URL} title={ENS_DEPLOYMENT_NOTE} className={`font-mono ${className}`}>{name}</ExtLink>;
   return <span className={`font-mono ${className}`}>{name}</span>;
 }
 
@@ -231,15 +231,16 @@ export function EnsRecordsPanel({
   const parent = audit.data?.sepolia?.parent;
   const txs = sepoliaTxs(fleetJuror?.txs);
   const recoveredAt = (fleetJuror?.txs?.['ensRecover.at'] as { hash?: unknown } | undefined)?.hash;
-  const appUrl = name ? `https://sepolia.app.ens.domains/${name}` : null;
+  const appUrl = name ? ENS_RESOLVER_URL : null;
 
   return (
     <Panel
       pad={false}
       title="ENS records (Sepolia)"
-      aside={appUrl ? <ExtLink href={appUrl}>open in the ENS app</ExtLink> : undefined}
+      aside={appUrl ? <ExtLink href={appUrl} title={ENS_DEPLOYMENT_NOTE}>records contract on Etherscan</ExtLink> : undefined}
     >
       <div className="px-6 py-2">
+        <p className="pt-2 text-micro text-ink-3">{ENS_DEPLOYMENT_NOTE}</p>
         {!name ? (
           <p className="py-2 text-micro text-ink-3">This juror has no ENS name in the fleet registry.</p>
         ) : (
@@ -318,3 +319,13 @@ export function EnsRecordsPanel({
     </Panel>
   );
 }
+
+/** Our names live on the ENSv2 Sepolia deployment the project was built on. The ENS app and explorer now show
+ *  the ENSv2 public-beta deployment (started fresh on Oct 1, 2026), where these names were never registered, so
+ *  they would wrongly read "doesn't exist" there. Links go to the contract that actually holds the records. */
+export const ENS_ETH_REGISTRY = '0xBDC85dD5b15D7ecb354cd7cb6f2c50b4f2c4F0E2';
+export const ENS_RESOLVER = '0xa8B68dE34484752B6BbA123d53A3445cB79b79a7';
+export const ENS_RESOLVER_URL = `https://sepolia.etherscan.io/address/${ENS_RESOLVER}`;
+export const ENS_DEPLOYMENT_NOTE =
+  'Registered on the ENSv2 Sepolia deployment this project was built on (ETHRegistry 0xBDC8…F0E2) and read live from it. ' +
+  'The ENS app and explorer now show the ENSv2 public beta, a fresh deployment from Oct 1, where these names do not exist.';

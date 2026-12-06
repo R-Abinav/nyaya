@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useChainCases, useChainConfigQ, useCourtLedger, useFleet, useFleetAudit, useHealth, useJurorList, useNow, runnerErrorIsStale, runnerErrorText, type LedgerEntry, type LedgerResponse } from '../lib/court';
-import { ensExpiredText, ensParentState } from './fleet';
+import { ENS_DEPLOYMENT_NOTE, ENS_ETH_REGISTRY, ensExpiredText, ensParentState } from './fleet';
 import { chainCaseStage } from './case-status';
 import { explorerUrl, timeAgo } from '../lib/format';
 import { ExtLink, Hbar, LiveDot, StatTile, TopicLink } from './kit';
@@ -234,7 +234,7 @@ export function HomePage() {
           }
           source={
             ensParent ? (
-              <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`} className={ensState && !ensState.registered ? 'text-pending' : undefined}>{ensParent} on Sepolia{ensState && !ensState.registered ? ': expired' : ''}</ExtLink>
+              <ExtLink href={`https://sepolia.etherscan.io/address/${ENS_ETH_REGISTRY}`} title={ENS_DEPLOYMENT_NOTE} className={ensState && !ensState.registered ? 'text-pending' : undefined}>{ensParent} on Sepolia{ensState && !ensState.registered ? ': expired' : ''}</ExtLink>
             ) : (
               <span className="text-ink-3">{fleet.error && jurors.error ? 'juror names could not be read' : 'reading juror ENS names…'}</span>
             )
