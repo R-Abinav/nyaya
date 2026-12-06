@@ -28,6 +28,15 @@ export function ensExpiredText(s: { name: string; expiresOn: string | null }): s
 /** Amber note shown wherever a juror ENS name appears while the parent name is not registered. */
 export function EnsExpiredNote({ audit, className = '' }: { audit: FleetAudit | undefined; className?: string }) {
   const s = ensParentState(audit);
+  const readError = audit && (typeof audit.sepolia?.error === 'string' ? audit.sepolia.error : audit.sepolia === null || !audit.sepolia?.parent ? 'no ENS parent state returned' : null);
+  if (!s && readError) {
+    return (
+      <p role="alert" className={`flex items-start gap-2 rounded border border-slashed/50 bg-slashed/[0.06] px-3 py-2 text-micro text-slashed ${className}`}>
+        <span aria-hidden>✕</span>
+        <span>Couldn't read nyaya.eth on Sepolia ({readError}). Whether juror names resolve is unknown.</span>
+      </p>
+    );
+  }
   if (!s || s.registered) return null;
   return (
     <p role="status" className={`flex items-start gap-2 rounded border border-pending/50 bg-pending/[0.06] px-3 py-2 text-micro text-pending ${className}`}>

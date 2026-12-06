@@ -20,6 +20,7 @@ type Row =
 function docketState(c: Case, now: number): { label: string; tone: string } {
   if (now < new Date(c.startsAt).getTime()) return { label: 'commit window open', tone: 'text-ink-2' };
   if (now < new Date(c.resolvesAt).getTime()) return { label: 'reveal window, awaiting resolution time', tone: 'text-ink-2' };
+  if (c.outcome !== 0) return { label: 'outcome reported by operator, awaiting settlement', tone: 'text-pending' };
   return { label: 'stalled: past resolution time, awaiting outcome and settlement', tone: 'text-pending' };
 }
 
