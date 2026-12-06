@@ -6,6 +6,8 @@ const { resolveHederaAccountId } = require('./services/x402HederaClient');
 const { getResolverContract } = require('./config/contracts');
 
 const app = express();
+// Behind Render/Vercel proxies: honour X-Forwarded-Proto so generated URLs (x402 resource, agent card) stay https.
+app.set('trust proxy', 1);
 // On-chain values (case ids, tinybar amounts) arrive as BigInt from ethers; serialise them as strings.
 app.set('json replacer', (_key, value) => (typeof value === 'bigint' ? value.toString() : value));
 
