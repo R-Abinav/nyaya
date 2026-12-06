@@ -1,5 +1,5 @@
 # Nyaya — status for Abinav
-Updated: 2026-12-06 10:15 IST (iteration 62)
+Updated: 2026-12-06 11:15 IST (iteration 62)
 
 ## ⚠️ Blocking: backend/.env still has no keys (re-checked 08:45 IST Dec 6)
 Empty: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
@@ -21,7 +21,10 @@ Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + S
 - Found and deleted an untracked `deployments/bloxchain-sepolia.json` whose tx hashes **don't exist on Sepolia**, probably from a local-fork test. The scripts now refuse localhost/fork RPCs.
 - **Demo runbook drafted:** `docs/DEMO-RUNBOOK.md` (clip order, fresh-case command, prizes, checklist). Case IDs get filled in once keys land.
 - **Runner + fleet committed** (a80a065, 05134a0) after two fresh reviews; runner hardened (1e207a0).
-- **E2E pass #1 done:** [docs/e2e/2026-12-06-0930/REPORT.md](e2e/2026-12-06-0930/REPORT.md). Three journeys failed because old cases and juror stats were invisible (200k-block event window). Fixed in 71df540: full history from the mirror node. Frontend minors are being fixed now.
+- **E2E pass #1 done:** [docs/e2e/2026-12-06-0930/REPORT.md](e2e/2026-12-06-0930/REPORT.md). Three journeys failed because old cases and juror stats were invisible (200k-block event window). Fixed in 71df540: full history from the mirror node. Frontend fixes landed (7c1d216, cb4dcd1).
+- **Fleet page** now shows live status, balances, a keys-unavailable flag, the nyaya.eth expiry, an evolution log and a Bloxchain governance panel (0752109). All of these show honest empty states until keys land.
+- **Agent discovery card:** `GET /.well-known/agent-card.json` lists skills, endpoints and the live x402 price (0f882fa).
+- E2E pass #2 is running (11:10 IST).
 
 ## HUMAN NEEDED, in order
 1. Fill `backend/.env`: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
