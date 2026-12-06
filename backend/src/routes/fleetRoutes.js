@@ -5,6 +5,7 @@
  */
 const express = require('express');
 const fleet = require('../services/fleet');
+const { governanceView } = require('../services/fleet/governance');
 
 const router = express.Router();
 
@@ -27,6 +28,7 @@ function cached(ttlMs, fn) {
 const fleetCache = cached(20_000, () => fleet.fleetView());
 const evolutionCache = cached(20_000, () => fleet.evolutionView());
 const auditCache = cached(60_000, () => fleet.auditPublic());
+const governanceCache = cached(60_000, () => governanceView());
 
 function handle(getter) {
   return async (_req, res) => {
@@ -46,5 +48,8 @@ router.get('/evolution', handle(evolutionCache));
 
 /** GET /fleet/audit — public parts of the audit: on-chain roles, nyaya.eth state, balances, what needs attention. */
 router.get('/audit', handle(auditCache));
+
+/** GET /fleet/governance — Bloxchain governed account on Sepolia + its allowed/rejected actions, re-verified live. */
+router.get('/governance', handle(governanceCache));
 
 module.exports = router;
