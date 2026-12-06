@@ -194,6 +194,10 @@ Built for ETHOnline 2026, up to tag `pre-agentic-markets`. These contracts are s
 
 ETHOnline mechanics that carry over unchanged: commit-reveal with confidence-scaled stakes, stake-weighted parimutuel settlement with slashing, ATS share tokens per juror with ATS control-list compliance (a juror's own key and hot wallet are blocked from buying its shares, proven on-chain), dividends declared through ATS and paid by `JurorShareDistributor`, and ENSv2 Enhanced Access Control on juror subnames. The Foundry test suite is in `packages/contracts/test/`.
 
+**What the ETHOnline track record is (and isn't).** Cases #1 to #10 on the live Resolver were opened during ETHOnline, before block 43,940,348 (2026-12-05 00:00 UTC). The UI labels them "ETHOnline 2026 (prior work)" (`era` on the case APIs). Two caveats:
+- In that build only `search_news` paid real x402. The other evidence tools used a simulated `approved_dummy` approval (visible in those cases' IPFS evidence trails). The on-chain `x402Spend` for each juror is still its real, case-tagged treasury withdrawal.
+- Case #1, "skim distribution proof", was an on-chain test of the share-skim distribution. It counts in the contract's cumulative `returnBps`, and so in juror A's share price. The juror page lists the pre-event cases behind each return.
+
 ## Repo layout
 
 ```

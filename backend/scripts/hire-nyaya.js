@@ -14,6 +14,7 @@
  *   QUESTION            the question to settle
  *   POLL_SECONDS        status poll interval (default 15)
  *   MAX_FEE_TINYBAR     refuse to pay a quote above this (default 500000000 = 5 HBAR)
+ *   QUOTE_ONLY=1        only get the free quote (needs just QUESTION); nothing is paid
  */
 const { createHederaPayingFetch } = require('../src/services/x402HederaClient');
 
@@ -37,11 +38,13 @@ async function readJson(response) {
 }
 
 async function main() {
-  const missing = ['HEDERA_ACCOUNT_ID', 'HEDERA_PRIVATE_KEY', 'QUESTION'].filter(name => !process.env[name]);
-  if (missing.length) throw new Error(`Set ${missing.join(', ')} (see the header of this file).`);
+  const quoteOnly = process.env.QUOTE_ONLY === '1';
+  const required = quoteOnly ? ['QUESTION'] : ['HEDERA_ACCOUNT_ID', 'HEDERA_PRIVATE_KEY', 'QUESTION'];
+  const missing = required.filter(name => !process.env[name]);
+  if (missing.length) throw new Error(`Set ${missing.join(', ')} (see the header of this file). QUOTE_ONLY=1 needs only QUESTION.`);
 
   console.log(`Nyaya   ${NYAYA_URL}`);
-  console.log(`payer   ${HEDERA_ACCOUNT_ID}`);
+  console.log(`payer   ${quoteOnly ? '(quote only, nothing will be paid)' : HEDERA_ACCOUNT_ID}`);
   console.log(`asking  ${QUESTION}\n`);
 
   // 1. Quote (free).
@@ -56,6 +59,7 @@ async function main() {
   console.log(`        ${quote.normalized.caseType}: ${quote.normalized.question}`);
   console.log(`        fee ${hbar(quote.feeTinybar)} = bounty ${hbar(quote.bountyTinybar)} + margin ${hbar(quote.marginTinybar)}`);
   console.log(`        expires ${quote.expiresAt}`);
+  if (quoteOnly) return;
   if (BigInt(quote.feeTinybar) > MAX_FEE_TINYBAR) throw new Error(`fee ${hbar(quote.feeTinybar)} is above MAX_FEE_TINYBAR; not paying.`);
 
   // 2. Resolve, paid over x402 on Hedera testnet (the paying fetch answers the 402 challenge and retries).
