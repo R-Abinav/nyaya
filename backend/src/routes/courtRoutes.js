@@ -26,7 +26,7 @@ const { readVerdicts } = require('../services/court/verdictLog');
 const { openCaseAsCourt } = require('../services/court/caseOpener');
 const { getCaseStatus, listCourtCases } = require('../services/court/caseStatus');
 const { resolvePaymentGate } = require('../services/court/paymentGate');
-const { topicUrl } = require('../services/court/hcs');
+const { topicUrl, readMessage, messageUrl, mirrorMessageUrl } = require('../services/court/hcs');
 
 const router = express.Router();
 router.use(['/court', '/health'], express.json());
@@ -331,6 +331,37 @@ router.get('/court/cases/:id', async (req, res) => {
 });
 
 // --- HCS views ----------------------------------------------------------------------------------------------
+
+/**
+ * Resolve an `hcs://<topicId>/<seq>` evidence id: the whole message (chunks reassembled) straight from the
+ * mirror node, plus links to verify each chunk there and on HashScan. Nothing is cached or rewritten.
+ */
+router.get('/hcs/:topicId/:seq', async (req, res) => {
+  const { topicId, seq } = req.params;
+  if (!/^\d+\.\d+\.\d+$/.test(topicId) || !/^[1-9]\d{0,15}$/.test(seq)) {
+    return res.status(400).json({ error: 'bad_hcs_id', message: 'Expected /hcs/<shard.realm.num>/<sequenceNumber>.' });
+  }
+  try {
+    const m = await readMessage(topicId, seq);
+    res.json({
+      uri: `hcs://${topicId}/${seq}`,
+      topicId,
+      sequenceNumber: m.sequenceNumber,
+      firstSequenceNumber: m.firstSequenceNumber,
+      chunks: m.chunks,
+      consensusTimestamp: m.consensusTimestamp,
+      payerAccountId: m.payerAccountId,
+      hashscanUrl: messageUrl(topicId, m.sequenceNumber, m.consensusTimestamp),
+      topicUrl: topicUrl(topicId),
+      // The last chunk; earlier chunks share its chunk_info.initial_transaction_id on the mirror node.
+      mirrorNodeUrl: mirrorMessageUrl(topicId, m.sequenceNumber),
+      content: m.json ?? m.text,
+    });
+  } catch (error) {
+    const status = error.status === 404 ? 404 : 502;
+    res.status(status).json({ error: status === 404 ? 'hcs_message_not_found' : 'mirror_node_error', message: error.message });
+  }
+});
 
 router.get('/court/ledger', async (req, res) => {
   if (!env.HCS_LEDGER_TOPIC_ID) return sendError(res, new CourtNotConfiguredError(['HCS_LEDGER_TOPIC_ID']));

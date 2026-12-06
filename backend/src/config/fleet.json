@@ -402,7 +402,7 @@
       "generation": 1,
       "parent": "juror-c.nyaya.eth",
       "parentId": "maverick",
-      "status": "probation",
+      "status": "active",
       "retiredReason": null,
       "retiredAt": null,
       "shareToken": null,
@@ -497,6 +497,12 @@
           "to": "probation",
           "at": "2026-12-06T08:57:27.262Z",
           "reason": "spawned from maverick; probation until 3 graded cases"
+        },
+        {
+          "from": "probation",
+          "to": "active",
+          "at": "2026-12-06T09:43:51.106Z",
+          "reason": "3 graded cases (probation needs 3)"
         }
       ],
       "txs": {
@@ -510,11 +516,13 @@
           "strategy": "0x857aa388fefecba6c68bd70a49c935a5b18f4fb2015d91e6bf798666ce113fe0"
         },
         "erc8004": "0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a",
-        "ensRecords": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11"
+        "ensRecords": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11",
+        "ensStatus:active": "0x0959c0e0dec0fb7c63d94e46a5f415bee61024433c87be6fb2f8df4dfe4f7af3"
       },
       "ensTokenId": "7927138162407031397637710704490708862638326797191622361803840029041769840640",
       "ensExpiry": "1828082232",
-      "spawnedAt": "2026-12-06T08:57:27.262Z"
+      "spawnedAt": "2026-12-06T08:57:27.262Z",
+      "probationEndedAt": "2026-12-06T09:43:51.106Z"
     }
   ],
   "evolutionLog": [
@@ -778,6 +786,30 @@
         "sequenceNumber": "6",
         "consensusTimestamp": "1796547448.066747228",
         "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/6"
+      }
+    },
+    {
+      "at": "2026-12-06T09:44:06.268Z",
+      "type": "promote",
+      "juror": "juror-6",
+      "ensName": "juror-6.nyaya.eth",
+      "reason": "3 graded cases (probation needs 3)",
+      "caseId": "14",
+      "metrics": {
+        "casesGraded": 3,
+        "casesCorrect": 2,
+        "cumulativeReturnBps": -2879
+      },
+      "shareTokenNote": "no ATS share token yet: issuance (packages/contracts script/ats) is a separate operator step, not run automatically",
+      "txs": {
+        "ensStatus": "0x0959c0e0dec0fb7c63d94e46a5f415bee61024433c87be6fb2f8df4dfe4f7af3"
+      },
+      "ensError": null,
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "43",
+        "consensusTimestamp": "1796550245.397921870",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/43"
       }
     }
   ]

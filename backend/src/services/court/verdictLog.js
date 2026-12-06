@@ -90,7 +90,7 @@ async function readVerdicts() {
       ignored.push({ sequenceNumber: m.sequenceNumber, reason: 'not a v1 verdict-topic entry' });
       continue;
     }
-    const base = { sequenceNumber: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, type: j.t, hcsUrl: messageUrl(topicId, m.sequenceNumber) };
+    const base = { sequenceNumber: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, type: j.t, hcsUrl: messageUrl(topicId, m.sequenceNumber, m.consensusTimestamp) };
     if (j.t === 'verdict') {
       entries.push({ ...base, caseId: j.caseId, juror: j.juror, ruling: j.ruling, confidenceBps: j.confidenceBps ?? null, stakeTinybar: j.stake ?? null, evidenceCid: j.evidenceCid ?? null, revealTx: j.revealTx, revealTxUrl: txUrl(j.revealTx) });
     } else if (j.t === 'fleet') {

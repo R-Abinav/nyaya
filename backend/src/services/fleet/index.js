@@ -107,7 +107,7 @@ async function publishFleetEvent(event) {
     const { logFleetEvent } = require('../court/verdictLog');
     const { messageUrl } = require('../court/hcs');
     const r = await logFleetEvent(event);
-    return { topicId: r.topicId, sequenceNumber: r.sequenceNumber, consensusTimestamp: r.consensusTimestamp, url: messageUrl(r.topicId, r.sequenceNumber) };
+    return { topicId: r.topicId, sequenceNumber: r.sequenceNumber, consensusTimestamp: r.consensusTimestamp, url: messageUrl(r.topicId, r.sequenceNumber, r.consensusTimestamp) };
   } catch (error) {
     return { error: `HCS fleet event not published: ${errorMessage(error)}` };
   }
@@ -925,7 +925,13 @@ async function fleetView() {
 
 /** GET /fleet/evolution: fleet.json evolutionLog + fleet events read back from the HCS verdict topic. */
 async function evolutionView() {
-  const log = store.readFleet().evolutionLog || [];
+  const { messageUrl } = require('../court/hcs');
+  // Entries saved before the HashScan link fix stored /topic/<id>/message/<seq> (a 404); rebuild from the record.
+  const log = (store.readFleet().evolutionLog || []).map(e =>
+    e.hcs && e.hcs.topicId && e.hcs.sequenceNumber
+      ? { ...e, hcs: { ...e.hcs, url: messageUrl(e.hcs.topicId, e.hcs.sequenceNumber, e.hcs.consensusTimestamp) } }
+      : e,
+  );
   let hcs = null;
   try {
     const { readVerdicts } = require('../court/verdictLog');

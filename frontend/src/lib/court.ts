@@ -48,7 +48,17 @@ export interface CourtCaseSummary {
   lastError?: string;
 }
 
-export interface EvidenceCall { tool: string; costTinybar: string; txId?: string | null; ok: boolean; error?: string }
+export interface EvidenceCall {
+  tool: string;
+  /** What the x402 payment settled (0 when the payment failed). */
+  costTinybar: string;
+  txId?: string | null;
+  ok: boolean;
+  error?: string;
+  /** Tagged treasury withdrawal for this call on NyayaResolver (counts toward on-chain x402Spend even if the call failed). */
+  withdrawnTinybar?: string | null;
+  withdrawTx?: string | null;
+}
 
 export interface CaseJuror {
   address: string;

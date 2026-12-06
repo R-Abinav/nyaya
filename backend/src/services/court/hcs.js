@@ -19,8 +19,18 @@ function topicUrl(topicId) {
   return `${HASHSCAN_BASE}/topic/${topicId}`;
 }
 
-function messageUrl(topicId, sequenceNumber) {
-  return `${HASHSCAN_BASE}/topic/${topicId}/message/${sequenceNumber}`;
+/**
+ * HashScan has no /topic/<id>/message/<seq> page (it 404s). A topic message is shown on its transaction page,
+ * addressed by consensus timestamp. Without a timestamp, fall back to the topic's message list.
+ * For a chunked message this is the chunk with that timestamp; GET /hcs/:topicId/:seq returns the reassembled whole.
+ */
+function messageUrl(topicId, sequenceNumber, consensusTimestamp) {
+  if (consensusTimestamp) return `${HASHSCAN_BASE}/transaction/${consensusTimestamp}`;
+  return `${HASHSCAN_BASE}/topic/${topicId}`;
+}
+
+function mirrorMessageUrl(topicId, sequenceNumber) {
+  return `${env.HEDERA_MIRROR_NODE}/api/v1/topics/${topicId}/messages/${sequenceNumber}`;
 }
 
 function txUrl(txId) {
@@ -177,6 +187,7 @@ module.exports = {
   HASHSCAN_BASE,
   topicUrl,
   messageUrl,
+  mirrorMessageUrl,
   txUrl,
   submitJson,
   readTopic,

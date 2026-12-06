@@ -708,3 +708,17 @@ Every juror paid for evidence over x402. Each line below is the case-tagged trea
 | juror-4 | repo-stars [`0xa22df467…9399`](https://hashscan.io/testnet/transaction/0xa22df467f70f67c68ea95715c14cc187bbf96904699c98b633afa3c9fc9b9399), repo-activity [`0x76a87112…f7439`](https://hashscan.io/testnet/transaction/0x76a87112d76042cb9ac97ae97199cf019d1acd08af0266a5584990dcdb4f7439), news [`0xfc64510f…c5f45`](https://hashscan.io/testnet/transaction/0xfc64510fb18b9a003ea3bf072577825f0ff96dfb0e7a0bdc2e628b6b820c5f45) | declined to rule |
 
 Pinata: `AGENT_PINATA_JWT` and `OPERATOR_PINATA_JWT` both passed a real upload at 15:05 IST (the test file was deleted afterwards). From this backend restart onward, juror trails and outcome evidence are pinned to IPFS (`store: 'ipfs'`) instead of HCS.
+
+## Case 14: first case with every trail and the outcome pinned to IPFS (Dec 6, 15:03–15:15 IST)
+Hired by the builder test payer `0.0.11759750` (x402 tx `0.0.7162784@1796549571.382082937`, 1.3 HBAR), openCase [`0x278481fc…4c35`](https://hashscan.io/testnet/transaction/0x278481fc3bc6901cafd4fe028190866b8f29e91687775de9f67becfe56964c35). Question: *Will openai/codex have at least 137445 GitHub stars at resolution time?* Court consensus: no (87.8%). Outcome: **no**, operator-reported via the public script; submit [`0x913dc216…85bc`](https://hashscan.io/testnet/transaction/0x913dc216585b1296acfdc0fa77068c4b348921311b6af4e1c41f2bebf3cf85bc). The checker's evidence is pinned at [`bafkreih2…exsy`](https://gateway.pinata.cloud/ipfs/bafkreih2veabx7uye76gi5b3erjl6wf4phispl3k76ydjyrcsljmwpexsy). Settle tx: [`0x4402c496…4748`](https://hashscan.io/testnet/transaction/0x4402c49690180c62d074978389c9f922ebfc7a9bf9d22b0f4af048239c334748).
+
+All amounts are tinybar.
+| Juror | Ruling (conf.) | Trail on IPFS | Commit / reveal | Result | Stake | x402 spend | Net | Return | Skim |
+|---|---|---|---|---|---|---|---|---|---|
+| juror-4 | no (95%) | [`bafkreifp…wrea`](https://gateway.pinata.cloud/ipfs/bafkreifpj7pkrldbbqgucvukqpvms6twpopcp742u2ehw3kaxqo3h2wrea) | [`0xf5d6d1d6`](https://hashscan.io/testnet/transaction/0xf5d6d1d632d91ac165199bfa81ac62f1c83c76458f98b79626ece095b2f2cf4a) / [`0x481b986c`](https://hashscan.io/testnet/transaction/0x481b986cc1ebb0fa8bfb56a9688a2f32293db1bc5c90666273ee3c1b35a2cde1) | correct | 196,581,547 | 300,000 | +63,716,815 | +32.36% | 12,743,363 |
+| juror-6 | no (75%) | [`bafkreigp…vlzm`](https://gateway.pinata.cloud/ipfs/bafkreigptnfd5yvuf7jdfbqofuvypxl3wka6g7nvv4yit437r2fe4xvlzm) | [`0xad258281`](https://hashscan.io/testnet/transaction/0xad2582818173f1dc1f52982e04534517df6b81edebf12e15d8c60cdc9ce882e0) / [`0x04950159`](https://hashscan.io/testnet/transaction/0x049501593689532ccce65430f79a11acfec511ad3e77abc5fef4119cad20ef76) | correct | 110,496,437 | 800,000 | +35,183,184 | +31.61% | 7,036,636 |
+| juror-5 | declined to rule | n/a | n/a | no commitment | 0 | 800,000 | −800,000 | −100% | 0 |
+
+Test payer top-up: 3 HBAR from the operator (`0.0.10465526@1796549607.727203530`), for recording-time hires.
+
+`GET /hcs/:topicId/:seq` (new) resolves `hcs://` evidence ids from earlier cases into the whole reassembled message, with HashScan and mirror-node links. Example: `/hcs/0.0.11759456/33` returns juror-6's 4-chunk trail for case 12.

@@ -83,6 +83,15 @@ function Evidence({ cid }: { cid: string | undefined }) {
   return <ExtLink href={e.href} className="font-mono text-micro" title={cid}>{e.label}</ExtLink>;
 }
 
+/** " (402)" when the error text carries an HTTP status, so a failed payment reads e.g. "payment failed (402)". */
+function paymentFailCode(error: string | undefined): string {
+  const m = error?.match(/returned (\d{3})/);
+  return m ? ` (${m[1]})` : '';
+}
+
+/** What a call cost on-chain: the tagged treasury withdrawal when recorded, else the settled x402 amount. */
+const callSpend = (e: EvidenceCall) => BigInt(e.withdrawnTinybar ?? e.costTinybar ?? '0');
+
 function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: CaseEra | undefined; settlementRow: SettlementRow | undefined }) {
   if (juror.evidenceCalls.length === 0) {
     if (juror.declined) return null;
@@ -104,10 +113,19 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
         {juror.evidenceCalls.map((c, i) => (
           <tr key={i} className="border-t border-line first:border-t-0">
             <td className="py-1.5 pr-4 font-mono text-num text-ink-2">{c.tool}</td>
-            <td className="w-28 py-1.5 pr-4 text-right"><Hbar tinybar={c.costTinybar} /></td>
-            <td className="w-36 py-1.5 pr-4">{c.txId ? <TxLink hash={c.txId} label="x402 tx" /> : <span className="font-mono text-micro text-ink-3">no tx</span>}</td>
+            <td className="w-44 py-1.5 pr-4 text-right">
+              {c.withdrawnTinybar != null ? (
+                <span className="text-micro text-ink-3" title="Tagged treasury withdrawal on NyayaResolver for this call">
+                  withdrawn <Hbar tinybar={c.withdrawnTinybar} decimals={8} className="text-ink-2" />
+                  {c.withdrawTx && <> · <TxLink hash={c.withdrawTx} label="tx" /></>}
+                </span>
+              ) : (
+                <Hbar tinybar={c.costTinybar} decimals={8} />
+              )}
+            </td>
+            <td className="w-36 py-1.5 pr-4">{c.txId ? <TxLink hash={c.txId} label="x402 tx" /> : <span className="font-mono text-micro text-ink-3">no x402 tx</span>}</td>
             <td className="w-48 py-1.5 text-right">
-              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>✕ failed{c.error ? `: ${c.error}` : ''}</span>}
+              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>✕ payment failed{paymentFailCode(c.error)}{c.error ? `: ${c.error}` : ''}</span>}
             </td>
           </tr>
         ))}
@@ -190,6 +208,11 @@ function SettlementTable({ rows, cancelled, era, audit }: { rows: SettlementRow[
         Payout is stake-weighted parimutuel: correct jurors split the pool in proportion to stake; wrong or unrevealed jurors lose their stake.
         Return = net over capital (stake plus {preEvent ? 'evidence' : 'x402'} spend).
       </p>
+      {!preEvent && (
+        <p className="border-t border-line px-6 py-3 text-micro text-ink-3">
+          x402 spend = juror treasury withdrawals tagged to this case (on-chain); a withdrawal counts even if the evidence call then failed.
+        </p>
+      )}
       {preEvent && (
         <p className="border-t border-line px-6 py-3 text-micro text-ink-3">
           <span className="text-ink-2">* {era?.label ?? 'Pre-event case'}.</span> {era?.note ?? 'Opened before the Agentic Markets build.'}
@@ -325,7 +348,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
   const settled = c.status === 'settled';
   const noReveal = (j: CaseJuror) => j.committed && !j.revealed && revealClosed && !cancelled;
   const investigators = c.jurors.filter(j => j.evidenceCalls.length > 0 || j.declined);
-  const totalSpend = c.jurors.reduce((a, j) => a + j.evidenceCalls.reduce((s, e) => s + BigInt(e.costTinybar || '0'), 0n), 0n);
+  const totalSpend = c.jurors.reduce((a, j) => a + j.evidenceCalls.reduce((s, e) => s + callSpend(e), 0n), 0n);
   const questionMissing = !c.question;
   // The resolver says an outcome exists (status outcome/settled) but the API returned no OutcomeSubmitted data.
   // Show that plainly, never as "pending", so the status badge and the outcome panel cannot contradict.
@@ -404,7 +427,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
               title="Jurors investigate"
               right={
                 investigators.length > 0 ? (
-                  <span>x402 spend <Hbar tinybar={totalSpend} /></span>
+                  <span title="Sum of the tagged treasury withdrawals for these evidence calls">x402 spend (withdrawn) <Hbar tinybar={totalSpend} decimals={8} /></span>
                 ) : preEvent && c.settlement?.length ? (
                   <span title={c.era?.note}>on-chain evidence withdrawals <Hbar tinybar={settledSpend} /></span>
                 ) : undefined

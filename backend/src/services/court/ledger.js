@@ -289,7 +289,7 @@ async function readLedger() {
       model: j.model,
       breakdown: j.breakdown,
       note: j.note,
-      hcsUrl: messageUrl(topicId, m.sequenceNumber),
+      hcsUrl: messageUrl(topicId, m.sequenceNumber, m.consensusTimestamp),
     }));
   }
   // Revenue is logged right after settlement, before the case exists; a later entry of the same quote
