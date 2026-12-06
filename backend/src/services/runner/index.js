@@ -19,6 +19,8 @@ const { advanceCase, jurorTaskCount } = require('./lifecycle');
 const { errorMessage } = require('./util');
 
 const TICK_MS = Number(process.env.RUNNER_TICK_MS || 20_000);
+/** API-only processes treat the shared runner as alive while its heartbeat is this fresh (a slow tick can take ~1 min). */
+const REMOTE_HEARTBEAT_FRESH_MS = Math.max(3 * 60_000, 6 * TICK_MS);
 
 const state = {
   enabled: null, // set by startRunner / markDisabled
@@ -172,8 +174,28 @@ async function getRunnerStatus() {
     lastError: state.lastError,
   };
   if (status.lastTickAt instanceof Date) status.lastTickAt = status.lastTickAt.toISOString();
-  if (state.enabled === false) status.error = 'runner disabled in this process (RUNNER_ENABLED=false)';
-  else if (!state.running) status.error = 'the case runner is not running in this process';
+  status.runningHere = Boolean(state.running);
+  if (state.enabled === false) {
+    // API-only deployments (Render, RUNNER_ENABLED=false) share the runner's Postgres. One runner elsewhere writes a
+    // heartbeat (RunnerState.lastTickAt) every tick; if that heartbeat is fresh, the Court's cases ARE moving, just
+    // not from this process. Report that honestly instead of "degraded"; a stale heartbeat stays an error.
+    const beat = runnerState && runnerState.lastTickAt ? new Date(runnerState.lastTickAt).getTime() : NaN;
+    const ageMs = Date.now() - beat;
+    status.lastTickAt = Number.isFinite(beat) ? new Date(beat).toISOString() : null;
+    if (Number.isFinite(beat) && ageMs >= 0 && ageMs <= REMOTE_HEARTBEAT_FRESH_MS) {
+      status.running = true;
+      status.host = 'remote';
+      status.note = `runner disabled in this process; running on the operator's machine (shared heartbeat ${Math.round(ageMs / 1000)} s ago)`;
+    } else {
+      status.host = 'none';
+      status.error = Number.isFinite(beat)
+        ? `runner disabled in this process and the shared runner heartbeat is stale (last tick ${new Date(beat).toISOString()})`
+        : 'runner disabled in this process (RUNNER_ENABLED=false) and no runner heartbeat recorded';
+    }
+  } else {
+    status.host = 'this process';
+    if (!state.running) status.error = 'the case runner is not running in this process';
+  }
   return status;
 }
 
