@@ -28,9 +28,15 @@
     "deploy:hedera": "bash script/deploy-hedera.sh",
     "deploy:sepolia": "forge script script/DeploySepolia.s.sol --rpc-url sepolia --broadcast --slow",
     "deploy:sepolia:dry-run": "forge script script/DeploySepolia.s.sol --rpc-url sepolia",
-    "verify:sepolia-deploy-guard": "bash script/verify-sepolia-deploy-guard.sh"
+    "verify:sepolia-deploy-guard": "bash script/verify-sepolia-deploy-guard.sh",
+    "blox:deploy": "tsx script/bloxchain/deployAccount.ts",
+    "blox:policy": "tsx script/bloxchain/configurePolicy.ts",
+    "blox:allowed": "tsx script/bloxchain/allowedAction.ts",
+    "blox:rejected": "tsx script/bloxchain/rejectedAction.ts"
   },
   "dependencies": {
+    "@bloxchain/contracts": "2.0.0",
+    "@bloxchain/sdk": "2.0.2",
     "@hashgraph/asset-tokenization-contracts": "8.0.0",
     "ethers": "^6.13.4"
   },

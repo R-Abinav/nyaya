@@ -70,10 +70,31 @@ function assertSourcesAgree(sources: SourceRecord[], extractComparable: (data: u
  * wires. get_launch_pad_history returns a *different* fact (historical base rate at the pad), not a second
  * measurement of this specific launch's outcome, so it is never treated as cross-verification.
  */
+/**
+ * Launch Library 2 statuses (checked live 2026-12-06 on /2.2.0/config/launchstatus/ and /2.3.0/config/launch_statuses/).
+ * Left the pad: Success, Failure, In Flight, Partial Failure, Deployed. Not: Go, TBD, Hold, TBC. Compared on the
+ * abbrev with the full name as fallback; a missing or unknown status throws instead of inventing an outcome.
+ * Kept identical to backend/src/services/runner/resolutionChecker.js.
+ */
+const LAUNCHED_ABBREVS = new Set(["Success", "Failure", "In Flight", "Partial Failure", "Deployed"]);
+const NOT_LAUNCHED_ABBREVS = new Set(["Go", "TBD", "Hold", "TBC"]);
+const LAUNCHED_NAMES = new Set(["Launch Successful", "Launch Failure", "Launch in Flight", "Launch was a Partial Failure", "Payload Deployed"]);
+const NOT_LAUNCHED_NAMES = new Set(["Go for Launch", "To Be Determined", "On Hold", "To Be Confirmed"]);
+
+function launchHasLeftPad(status: any): boolean {
+  const abbrev = status?.statusAbbrev != null ? String(status.statusAbbrev).trim() : "";
+  const name = status?.status != null ? String(status.status).trim() : "";
+  if (!abbrev && !name) throw new Error("Launch Library 2 returned no status for this launch; refusing to infer an outcome");
+  if (LAUNCHED_ABBREVS.has(abbrev)) return true;
+  if (NOT_LAUNCHED_ABBREVS.has(abbrev)) return false;
+  if (LAUNCHED_NAMES.has(name)) return true;
+  if (NOT_LAUNCHED_NAMES.has(name)) return false;
+  throw new Error(`Launch Library 2 status "${name}" (abbrev "${abbrev}") is not a known launch status; refusing to infer an outcome`);
+}
+
 async function resolveRocketLaunch(params: { launchId: string }): Promise<OutcomeResult> {
   const status = await executeEvidenceTool("get_launch_status", { launchId: params.launchId });
-  const LAUNCHED_STATUSES = new Set(["Launch Successful", "Success", "Failure", "Partial Failure", "In Flight"]);
-  const launched = LAUNCHED_STATUSES.has(String(status.status));
+  const launched = launchHasLeftPad(status);
   const scrubbed = !launched;
   const source: SourceRecord = {
     name: "Launch Library 2",
@@ -105,7 +126,11 @@ async function resolveRocketLaunch(params: { launchId: string }): Promise<Outcom
  */
 async function resolveFlightDelay(params: { icao24: string }): Promise<OutcomeResult> {
   const state = await executeEvidenceTool("get_flight_status", { icao24: params.icao24 });
-  const stillOnGround = state.found !== true || state.onGround === true;
+  // Absent from OpenSky's live snapshot proves nothing; a missing on_ground flag is no reading. Throw (case gets
+  // cancelled) instead of inventing a Yes. Same as backend/src/services/runner/resolutionChecker.js.
+  if (state.found !== true) throw new Error(`OpenSky has no live state for ${params.icao24}; refusing to infer an outcome`);
+  if (typeof state.onGround !== "boolean") throw new Error(`OpenSky returned no on_ground flag for ${params.icao24}; refusing to infer an outcome`);
+  const stillOnGround = state.onGround === true;
   const source: SourceRecord = {
     name: "OpenSky Network",
     url: `https://opensky-network.org/api/states/all?icao24=${params.icao24}`,
