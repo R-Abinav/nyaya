@@ -47,15 +47,16 @@ export function EnsExpiredNote({ audit, className = '' }: { audit: FleetAudit | 
   );
 }
 
-/** A juror's ENS name. Linked to the ENS app only when the audit confirms the parent is registered; struck
- *  through and labelled when it is expired; plain text when the state is not known yet. */
+/** A juror's ENS name. Linked to the ENS app only when the audit confirms the parent is registered; muted
+ *  and labelled "not resolving" when it is expired (never struck through, which reads as retired); plain text
+ *  when the state is not known yet. */
 export function EnsName({ name, audit, className = '', link = true }: { name: string | null | undefined; audit: FleetAudit | undefined; className?: string; link?: boolean }) {
   if (!name) return <span className={`font-mono text-ink-3 ${className}`}>no ENS name</span>;
   const s = ensParentState(audit);
   if (s && !s.registered) {
     return (
       <span className={`font-mono ${className}`} title={ensExpiredText(s)}>
-        <span className="text-ink-3 line-through decoration-pending/70">{name}</span>
+        <span className="text-ink-3">{name}</span>
         <span className="ml-2 text-pending">not resolving</span>
       </span>
     );

@@ -231,6 +231,13 @@ export function HomePage() {
               ) : (
                 <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`}>{ensParent} on Sepolia{ensState?.registered ? '' : audit.loading ? ' (checking…)' : ''}</ExtLink>
               )
+            ) : !fleet.data && !jurors.data ? (
+              // Names not read yet: say so. "Unknown" only once a read answered (or both reads failed).
+              fleet.error && jurors.error ? (
+                <span className="text-slashed">ENS parent unknown: juror names could not be read</span>
+              ) : (
+                <span className="text-ink-3">reading juror ENS names…</span>
+              )
             ) : (
               <span className="text-ink-3">ENS parent unknown (juror names disagree or missing)</span>
             )

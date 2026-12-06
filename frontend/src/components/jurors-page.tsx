@@ -80,7 +80,7 @@ export function JurorsPage() {
             >
               <Link to={`/jurors/${juror.id}`} className="group">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="font-serif text-2xl text-ink group-hover:text-accent transition-colors">{juror.name}</h2>
+                  <h2 className={`font-serif text-2xl group-hover:text-accent transition-colors ${fj?.status === 'retired' ? 'text-ink-3' : 'text-ink'}`}>{juror.name}</h2>
                   {noGradedCases ? (
                     <span className="text-xs text-muted-fg">no graded cases</span>
                   ) : (

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useChainCases, useChainConfigQ, useCourtCases, useNow, type CourtCaseSummary } from '../lib/court';
 import { countdown, explorerUrl } from '../lib/format';
 import type { Case } from '../types';
-import { CaseStatusPill, PreEventChip, RULING_FROM_ENUM, RulingWord, chainCaseStage, daysPast, stalledText } from './case-status';
+import { CaseStatusPill, PreEventChip, PreEventToggle, RULING_FROM_ENUM, RulingWord, chainCaseStage, daysPast, displayQuestion, isPreEvent, stalledText, useShowPreEvent } from './case-status';
 import { AccountLink, ErrorState, ExtLink, Hbar, PageTitle, SkeletonRows, SlowNotice, TD, TH, TxLink, Utc, describeError } from './kit';
 
 type Filter = 'all' | 'open' | 'stalled' | 'resolved' | 'cancelled';
@@ -25,7 +25,7 @@ function QuestionCell({ c }: { c: Case }) {
   }
   return (
     <span className="flex items-start gap-2">
-      <span className="line-clamp-2 font-serif text-[16px] leading-6 text-ink">{c.title.replace(/ \[params:\{.*\}\]$/, '')}</span>
+      <span className="line-clamp-2 font-serif text-[16px] leading-6 text-ink">{displayQuestion(c.title)}</span>
       <PreEventChip era={c.era} className="mt-0.5" />
     </span>
   );
@@ -36,6 +36,7 @@ export function CasesPage() {
   const court = useCourtCases();
   const config = useChainConfigQ();
   const [filter, setFilter] = useState<Filter>('all');
+  const [showPreEvent, setShowPreEvent] = useShowPreEvent();
   const now = useNow(1000);
   const navigate = useNavigate();
 
@@ -43,7 +44,10 @@ export function CasesPage() {
   for (const c of court.data?.cases ?? []) if (c.caseId) courtById.set(c.caseId, c);
   const unopened = (court.data?.cases ?? []).filter(c => !c.caseId);
 
-  const all = [...(chain.data ?? [])].sort((a, b) => Number(b.id) - Number(a.id));
+  const everyCase = [...(chain.data ?? [])].sort((a, b) => Number(b.id) - Number(a.id));
+  // List filter only: pre-event (ETHOnline prior work) cases are hidden unless the toggle is on.
+  const preEventCount = everyCase.filter(c => isPreEvent(c.era)).length;
+  const all = showPreEvent ? everyCase : everyCase.filter(c => !isPreEvent(c.era));
   const counts: Record<Filter, number> = { all: all.length, open: 0, stalled: 0, resolved: 0, cancelled: 0 };
   for (const c of all) counts[bucket(c, now)]++;
   const rows = filter === 'all' ? all : all.filter(c => bucket(c, now) === filter);
@@ -56,6 +60,9 @@ export function CasesPage() {
         aside={resolver && <span>read from <ExtLink href={explorerUrl('contract', resolver)} className="font-mono">NyayaResolver</ExtLink> on Hedera testnet</span>}
       >
         Every case on the resolver, newest first. Cases hired through the Court API show who paid over x402.
+        {chain.data && preEventCount > 0 && (showPreEvent
+          ? ` Showing all ${everyCase.length}, including ${preEventCount} opened before the Agentic Markets build (ETHOnline prior work, labelled).`
+          : ` Showing the ${all.length} opened during Agentic Markets; ${preEventCount} earlier ETHOnline case${preEventCount === 1 ? ' is' : 's are'} hidden.`)}
       </PageTitle>
 
       {court.error && (
@@ -82,7 +89,8 @@ export function CasesPage() {
         </div>
       )}
 
-      <div className="mb-3 flex items-center gap-1" role="tablist" aria-label="Filter cases">
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+      <div className="flex items-center gap-1" role="tablist" aria-label="Filter cases">
         {(['all', 'open', 'stalled', 'resolved', 'cancelled'] as Filter[]).map(f => (
           <button
             key={f}
@@ -95,6 +103,8 @@ export function CasesPage() {
             {chain.data && <span className="ml-2 font-mono text-micro text-ink-3">{counts[f]}</span>}
           </button>
         ))}
+      </div>
+      {chain.data && <PreEventToggle count={preEventCount} show={showPreEvent} onChange={setShowPreEvent} className="ml-auto" />}
       </div>
 
       <div className="overflow-hidden rounded-md border border-line bg-surface">
@@ -121,9 +131,9 @@ export function CasesPage() {
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-10">
-                    <p className="font-serif text-h3 text-ink">{all.length === 0 ? 'No cases on the resolver yet' : 'No cases in this filter'}</p>
+                    <p className="font-serif text-h3 text-ink">{everyCase.length === 0 ? 'No cases on the resolver yet' : all.length === 0 ? 'No Agentic Markets cases yet' : 'No cases in this filter'}</p>
                     <p className="mt-1 text-body text-ink-2">
-                      {all.length === 0 ? <>The first paid question opens case #1. <Link to="/hire" className="link-ext">Hire the Court</Link>.</> : 'Pick another filter above.'}
+                      {everyCase.length === 0 ? <>The first paid question opens case #1. <Link to="/hire" className="link-ext">Hire the Court</Link>.</> : all.length === 0 ? <>Only ETHOnline cases are on the resolver; tick "Show ETHOnline cases" above, or <Link to="/hire" className="link-ext">hire the Court</Link>.</> : 'Pick another filter above.'}
                     </p>
                   </td>
                 </tr>

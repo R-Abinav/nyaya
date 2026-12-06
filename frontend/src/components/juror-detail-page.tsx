@@ -60,7 +60,7 @@ function formatHbar(v: number): string {
 
 export function JurorDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const { juror, loading, error, reload } = useJurorMarket(id);
+  const { juror, loading, error, notFound, reload } = useJurorMarket(id);
   const { history, loading: historyLoading } = useJurorHistory(id);
   const { config: chainConfig } = useChainConfig();
   const fleet = useFleet();
@@ -88,7 +88,15 @@ export function JurorDetailPage() {
     return (
       <div className="flex flex-col gap-6 pt-8">
         <BackToJurors />
-        <ErrorState message={error ?? 'Juror not found'} onRetry={reload} />
+        {notFound ? (
+          <div role="alert" className="rounded-md border border-line bg-surface px-6 py-5">
+            <p className="font-serif text-h3 text-ink">No juror called {id}</p>
+            <p className="mt-1 text-body text-ink-2">The API answered 404 for this id, so there is nothing to retry. <Link to="/jurors" className="link-ext">See every juror</Link>.</p>
+            {error && <p className="mt-3 font-mono text-micro text-ink-3">{error}</p>}
+          </div>
+        ) : (
+          <ErrorState message={error ?? 'Juror not found'} onRetry={reload} />
+        )}
       </div>
     );
   }

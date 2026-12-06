@@ -329,15 +329,35 @@ export type QuoteState =
   | { phase: 'llm_unavailable'; attempts: LlmAttempt[] }
   | { phase: 'error'; error: ApiError | Error };
 
+/** The quote request (LLM screening in the request path) is abandoned after this long, with a clear message. */
+export const QUOTE_TIMEOUT_MS = 45_000;
+
 export function useQuote() {
   const [state, setState] = useState<QuoteState>({ phase: 'idle' });
+  const inflight = useRef<AbortController | null>(null);
+
+  useEffect(() => () => inflight.current?.abort(), []);
 
   const ask = useCallback(async (question: string) => {
+    inflight.current?.abort();
+    const ctrl = new AbortController();
+    inflight.current = ctrl;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, QUOTE_TIMEOUT_MS);
     setState({ phase: 'loading', question });
     try {
-      const quote = await request<QuoteResponse>('/court/quote', { method: 'POST', body: JSON.stringify({ question }) });
+      const quote = await request<QuoteResponse>('/court/quote', { method: 'POST', body: JSON.stringify({ question }), signal: ctrl.signal });
+      if (inflight.current !== ctrl) return;
       setState({ phase: 'quoted', quote, question });
     } catch (e) {
+      if (inflight.current !== ctrl) return; // superseded by a newer request, or the page unmounted
+      if (timedOut) {
+        setState({
+          phase: 'error',
+          error: new Error(`The quote request got no answer within ${QUOTE_TIMEOUT_MS / 1000} s, so it was abandoned. Nothing was charged: a quote is free. The free LLM screening is probably rate-limited or slow right now; try again.`),
+        });
+        return;
+      }
       if (e instanceof ApiError && e.body) {
         const b = e.body as Record<string, unknown>;
         if (e.code === 'rejected') {
@@ -360,10 +380,16 @@ export function useQuote() {
         }
       }
       setState({ phase: 'error', error: e instanceof Error ? e : new Error(String(e)) });
+    } finally {
+      clearTimeout(timer);
     }
   }, []);
 
-  const reset = useCallback(() => setState({ phase: 'idle' }), []);
+  const reset = useCallback(() => {
+    inflight.current?.abort();
+    inflight.current = null;
+    setState({ phase: 'idle' });
+  }, []);
   return { state, ask, reset };
 }
 

@@ -111,14 +111,22 @@ export function useJurorMarket(jurorId: string) {
   const [juror, setJuror] = useState<JurorMarket>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  // A 404 ("Unknown juror") is permanent: no retry button and no further polling for this id.
+  const [notFound, setNotFound] = useState(false);
   const loadedOnceRef = useRef(false);
+  const notFoundRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (notFoundRef.current) return;
     try {
       if (!loadedOnceRef.current) setLoading(true);
       setJuror(await request<JurorMarket>(`/jurors/${jurorId}`));
       setError(undefined);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        notFoundRef.current = true;
+        setNotFound(true);
+      }
       setError(e instanceof Error ? e.message : 'Unknown error');
     } finally {
       loadedOnceRef.current = true;
@@ -127,12 +135,14 @@ export function useJurorMarket(jurorId: string) {
   }, [jurorId]);
 
   useEffect(() => {
+    notFoundRef.current = false;
+    setNotFound(false);
     void load();
     const timer = setInterval(() => void load(), 12_000);
     return () => clearInterval(timer);
   }, [load]);
 
-  return { juror, loading, error, reload: load };
+  return { juror, loading, error, notFound, reload: load };
 }
 
 /** Real per-case return checkpoints for one juror, chronological. Empty array is a real, valid state for

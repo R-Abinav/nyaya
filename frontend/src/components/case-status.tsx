@@ -1,3 +1,5 @@
+import { useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { CourtCaseDetail, Ruling } from '../lib/court';
 import type { Case, CaseEra } from '../types';
 import { StatusPill, type PillTone } from './kit';
@@ -130,4 +132,64 @@ export function PreEventChip({ era, className = '' }: { era: CaseEra | undefined
       ETHOnline · prior work
     </span>
   );
+}
+
+// ─── Era filter: case lists default to Agentic Markets cases ────────────────
+
+const ERA_STORAGE_KEY = 'nyaya.showPreEventCases';
+
+function readStoredShowAll(): boolean {
+  try {
+    return window.localStorage.getItem(ERA_STORAGE_KEY) === 'all';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether case lists also show pre-event (ETHOnline prior work) cases. ?era=all in the URL wins; otherwise the
+ *  last choice in localStorage. Default: hidden. Only list filtering; counters that sum on-chain values ignore it. */
+export function useShowPreEvent(): [boolean, (v: boolean) => void] {
+  const [params, setParams] = useSearchParams();
+  const urlEra = params.get('era');
+  const showAll = urlEra ? urlEra === 'all' : readStoredShowAll();
+  const set = useCallback(
+    (v: boolean) => {
+      try {
+        window.localStorage.setItem(ERA_STORAGE_KEY, v ? 'all' : 'agentic');
+      } catch {
+        // storage unavailable: the URL param still carries the choice
+      }
+      setParams(
+        prev => {
+          const next = new URLSearchParams(prev);
+          if (v) next.set('era', 'all');
+          else next.delete('era');
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+  return [showAll, set];
+}
+
+/** A case is hidden by default only when the backend says it is pre-event. Unknown era (null) stays visible. */
+export const isPreEvent = (era: CaseEra | undefined): boolean => era?.preEvent === true;
+
+/** "Show ETHOnline cases (N)" toggle. Renders nothing when there are no pre-event cases. */
+export function PreEventToggle({ count, show, onChange, className = '' }: { count: number; show: boolean; onChange: (v: boolean) => void; className?: string }) {
+  if (count === 0) return null;
+  return (
+    <label className={`inline-flex cursor-pointer items-center gap-2 text-micro text-ink-3 hover:text-ink ${className}`} title="Cases opened before the Agentic Markets build (ETHOnline 2026 prior work), as marked by the backend from the open block">
+      <input type="checkbox" checked={show} onChange={e => onChange(e.target.checked)} className="h-3.5 w-3.5 accent-current" />
+      Show ETHOnline cases ({count})
+    </label>
+  );
+}
+
+/** The on-chain question without its machine-readable " [params:{...}]" suffix, for list display. The case page
+ *  still shows the params themselves under "How this resolves". */
+export function displayQuestion(title: string): string {
+  return title.replace(/\s*\[params:\{.*\}\]\s*$/, '');
 }

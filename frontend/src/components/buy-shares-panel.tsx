@@ -64,10 +64,13 @@ export function BuySharesPanel({
     );
   }
 
-  const retiredNote = status === 'retired' ? (
+  // Retired (GET /fleet): no new cases, so the price can no longer move on new verdicts. Buying is disabled here;
+  // selling stays open so holders can exit at the current price.
+  const isRetired = status === 'retired';
+  const retiredNote = isRetired ? (
     <p className="rounded-lg border border-line px-3 py-2 text-xs text-muted-fg">
       Retired{fleetJuror?.retiredReason ? ` (${fleetJuror.retiredReason})` : ''}: this juror takes no new cases, so its return, and the price
-      that follows it, will not change from new verdicts.
+      that follows it, will not change from new verdicts. Buying is disabled for that reason; holders can still sell below.
     </p>
   ) : null;
 
@@ -83,7 +86,7 @@ export function BuySharesPanel({
       <div className="flex flex-col gap-3">
         {retiredNote}
         <Button onClick={() => void connect()} className="w-full">
-          Connect wallet to trade shares
+          {isRetired ? 'Connect wallet to sell shares' : 'Connect wallet to trade shares'}
         </Button>
         {venue}
         <p className="text-xs text-muted-fg">
@@ -113,6 +116,12 @@ export function BuySharesPanel({
     <div className="flex flex-col gap-3">
       {retiredNote}
       {venue}
+      {isRetired ? (
+        <Button disabled className="w-full" title="This juror is retired and takes no new cases">
+          Buying disabled: juror retired
+        </Button>
+      ) : (
+      <>
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <Input
           type="number"
@@ -138,6 +147,8 @@ export function BuySharesPanel({
       >
         {phase === 'awaiting_signature' ? 'Confirm in wallet…' : phase === 'pending' ? 'Confirming on-chain…' : `Buy ${juror.name.replace('The ', '')} shares`}
       </Button>
+      </>
+      )}
 
       <AnimatePresence mode="wait">
         {phase === 'pending' && hash && (

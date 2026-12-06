@@ -1,9 +1,9 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useChainConfigQ, useCourtCase, useFleetAudit, useJurorList, useNow, usePolled, type CaseJuror, type CourtCaseDetail, type SettlementRow } from '../lib/court';
+import { useChainConfigQ, useCourtCase, useFleet, useFleetAudit, useHealth, useJurorList, useNow, usePolled, type CaseJuror, type EvidenceCall, type LlmInfo, type CourtCaseDetail, type SettlementRow } from '../lib/court';
 import { ApiError } from '../lib/api';
 import { bpsToPct, countdown, evidenceUrl, explorerUrl } from '../lib/format';
-import type { Case, CaseEra, FleetAudit } from '../types';
+import type { Case, CaseEra, FleetAudit, FleetResponse } from '../types';
 import { CaseStatusPill, PreEventChip, RulingWord, courtCaseStage, stalledText } from './case-status';
 import { EnsName } from './fleet';
 import {
@@ -70,11 +70,44 @@ function Step({ state, title, right, children, last = false }: { state: StepStat
 
 const ORDER = ['opened', 'investigating', 'committed', 'revealed', 'outcome', 'settled'] as const;
 
-/** ENS name through EnsName (struck through + "not resolving" while nyaya.eth is expired), else the account.
- *  link=false where the name already sits inside a link to the juror page (no nested anchors). */
-function jurorName(j: { ensName?: string | null; address?: string; juror?: string }, audit: FleetAudit | undefined, link = true) {
+/** "decided with <model> via <provider>". When the provider is not the first configured one in the server's
+ *  current chain (GET /health llm), a fallback answered, and the line says so. */
+function LlmLine({ llm, primary }: { llm: LlmInfo; primary: string | undefined }) {
+  const fallback = primary !== undefined && llm.provider !== primary;
+  return (
+    <>
+      decided with <span className="font-mono text-ink-2">{llm.model}</span> via {llm.provider}
+      {fallback && <span className="text-pending" title={`The server's juror LLM chain starts with ${primary}; this juror's answer came from ${llm.provider}, a fallback.`}> (fallback; primary is {primary})</span>}
+    </>
+  );
+}
+
+/** Lower-cased addresses (main + hot wallet) of jurors the fleet registry (GET /fleet) marks retired. */
+function retiredAddresses(fleet: FleetResponse | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const f of fleet?.jurors ?? []) {
+    if (f.status !== 'retired') continue;
+    out.add(f.address.toLowerCase());
+    if (f.hotWallet) out.add(f.hotWallet.toLowerCase());
+  }
+  return out;
+}
+
+/** ENS name through EnsName (muted + "not resolving" while nyaya.eth is expired), else the account.
+ *  A juror the registry marks retired is shown muted with a small "retired" badge (never struck through):
+ *  its past on-chain record on this case is still real. link=false where the name already sits inside a link
+ *  to the juror page (no nested anchors). */
+function jurorName(j: { ensName?: string | null; address?: string; juror?: string }, audit: FleetAudit | undefined, link = true, retired?: Set<string>) {
   const addr = j.address ?? j.juror ?? '';
-  return j.ensName ? <EnsName name={j.ensName} audit={audit} link={link} className="text-num text-ink" /> : <AccountLink id={addr} />;
+  const isRetired = !!addr && !!retired?.has(addr.toLowerCase());
+  const name = j.ensName ? <EnsName name={j.ensName} audit={audit} link={link} className={`text-num ${isRetired ? 'text-ink-3' : 'text-ink'}`} /> : <AccountLink id={addr} />;
+  if (!isRetired) return name;
+  return (
+    <span className="inline-flex items-center gap-2 text-ink-3">
+      {name}
+      <span title="Retired in the fleet registry (GET /fleet): takes no new cases" className="inline-flex h-5 items-center rounded border border-line px-1.5 font-mono text-[10px] uppercase tracking-wide text-ink-3">retired</span>
+    </span>
+  );
 }
 
 function Evidence({ cid }: { cid: string | undefined }) {
@@ -89,8 +122,10 @@ function paymentFailCode(error: string | undefined): string {
   return m ? ` (${m[1]})` : '';
 }
 
-/** What a call cost on-chain: the tagged treasury withdrawal when recorded, else the settled x402 amount. */
-const callSpend = (e: EvidenceCall) => BigInt(e.withdrawnTinybar ?? e.costTinybar ?? '0');
+/** What a call cost on-chain: the tagged treasury withdrawal when one was made (withdrawTx present), else the
+ *  settled x402 amount. Newer calls carry withdrawnTinybar '0' even when nothing was withdrawn, so the tx decides. */
+const hasWithdrawal = (e: EvidenceCall) => !!e.withdrawTx && e.withdrawnTinybar != null;
+const callSpend = (e: EvidenceCall) => BigInt((hasWithdrawal(e) ? e.withdrawnTinybar : e.costTinybar) ?? '0');
 
 function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: CaseEra | undefined; settlementRow: SettlementRow | undefined }) {
   if (juror.evidenceCalls.length === 0) {
@@ -114,10 +149,10 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
           <tr key={i} className="border-t border-line first:border-t-0">
             <td className="py-1.5 pr-4 font-mono text-num text-ink-2">{c.tool}</td>
             <td className="w-44 py-1.5 pr-4 text-right">
-              {c.withdrawnTinybar != null ? (
+              {hasWithdrawal(c) ? (
                 <span className="text-micro text-ink-3" title="Tagged treasury withdrawal on NyayaResolver for this call">
                   withdrawn <Hbar tinybar={c.withdrawnTinybar} decimals={8} className="text-ink-2" />
-                  {c.withdrawTx && <> · <TxLink hash={c.withdrawTx} label="tx" /></>}
+                  {' · '}<TxLink hash={c.withdrawTx} label="tx" />
                 </span>
               ) : (
                 <Hbar tinybar={c.costTinybar} decimals={8} />
@@ -125,7 +160,7 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
             </td>
             <td className="w-36 py-1.5 pr-4">{c.txId ? <TxLink hash={c.txId} label="x402 tx" /> : <span className="font-mono text-micro text-ink-3">no x402 tx</span>}</td>
             <td className="w-48 py-1.5 text-right">
-              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>✕ payment failed{paymentFailCode(c.error)}{c.error ? `: ${c.error}` : ''}</span>}
+              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>{c.txId ? '✕ failed' : `✕ payment failed${paymentFailCode(c.error)}`}{c.error ? `: ${c.error}` : ''}</span>}
             </td>
           </tr>
         ))}
@@ -136,7 +171,7 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
 
 // ─── Settlement table ───────────────────────────────────────────────────────
 
-function SettlementTable({ rows, cancelled, era, audit }: { rows: SettlementRow[]; cancelled: boolean; era: CaseEra | undefined; audit: FleetAudit | undefined }) {
+function SettlementTable({ rows, cancelled, era, audit, retired }: { rows: SettlementRow[]; cancelled: boolean; era: CaseEra | undefined; audit: FleetAudit | undefined; retired: Set<string> }) {
   const preEvent = era?.preEvent === true;
   const sum = (k: keyof SettlementRow) => rows.reduce((a, r) => a + BigInt(r[k] as string), 0n).toString();
   return (
@@ -165,7 +200,7 @@ function SettlementTable({ rows, cancelled, era, audit }: { rows: SettlementRow[
             const refunded = r.result === 'cancelled' || cancelled;
             return (
               <tr key={r.juror} className={`transition-colors hover:bg-raised ${slashed ? 'shadow-[inset_2px_0_0_rgb(var(--slashed))]' : ''}`}>
-                <td className={TD}>{jurorName(r, audit)}</td>
+                <td className={TD}>{jurorName(r, audit, true, retired)}</td>
                 <td className={`${TD} text-center`}>
                   {slashed ? (
                     <StatusPill tone="slashed">Slashed{r.result === 'unrevealed' ? ' · no reveal' : ''}</StatusPill>
@@ -316,6 +351,9 @@ function CaseNotFound({ id, code }: { id: string; code: string }) {
 function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
   const [raw, setRaw] = useState(false);
   const audit = useFleetAudit().data;
+  const retired = retiredAddresses(useFleet().data);
+  // First configured provider in the server's current juror LLM chain (GET /health), to flag a fallback answer.
+  const primaryLlm = useHealth().data?.llm?.find(p => p.configured)?.provider;
   const stage = courtCaseStage(c, now);
   const stalled = stage === 'stalled';
   const preEvent = c.era?.preEvent === true;
@@ -427,7 +465,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
               title="Jurors investigate"
               right={
                 investigators.length > 0 ? (
-                  <span title="Sum of the tagged treasury withdrawals for these evidence calls">x402 spend (withdrawn) <Hbar tinybar={totalSpend} decimals={8} /></span>
+                  <span title="Per call: the tagged treasury withdrawal when one was made, else the settled x402 amount">x402 spend <Hbar tinybar={totalSpend} decimals={8} /></span>
                 ) : preEvent && c.settlement?.length ? (
                   <span title={c.era?.note}>on-chain evidence withdrawals <Hbar tinybar={settledSpend} /></span>
                 ) : undefined
@@ -447,8 +485,8 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   {c.jurors.map(j => (
                     <div key={j.address} className="rounded border border-line px-4 py-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
-                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j, audit, false)}</Link> : jurorName(j, audit)}
-                        {j.llm && <span className="text-micro text-ink-3">decided with <span className="font-mono text-ink-2">{j.llm.model}</span> via {j.llm.provider}</span>}
+                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j, audit, false, retired)}</Link> : jurorName(j, audit, true, retired)}
+                        {j.llm && <span className="text-micro text-ink-3"><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
                       </div>
                       {j.declined && <p className="mt-1 text-micro text-pending">◌ declined to rule: {j.declined.reason}</p>}
                       <EvidenceCalls juror={j} era={c.era} settlementRow={settlementRowFor(j.address)} />
@@ -469,7 +507,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                 <ul className="flex flex-col gap-1.5">
                   {committed.map(j => (
                     <li key={j.address} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-6">
-                      {jurorName(j, audit)}
+                      {jurorName(j, audit, true, retired)}
                       <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
                       {j.revealed ? (
                         <span className="font-mono text-micro text-ink-3">revealed below</span>
@@ -503,7 +541,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   {revealed.map(j => (
                     <li key={j.address} className="py-2 first:pt-0">
                       <div className="grid grid-cols-[1fr_64px_96px_120px_auto] items-center gap-4">
-                        {jurorName(j, audit)}
+                        {jurorName(j, audit, true, retired)}
                         <RulingWord ruling={j.ruling} />
                         <span className="text-micro text-ink-3">conf <span className="font-mono text-ink-2">{j.confidenceBps !== undefined ? bpsToPct(j.confidenceBps) : '—'}</span></span>
                         <span className="text-right text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
@@ -511,7 +549,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                       </div>
                       <div className="mt-1 flex flex-wrap gap-x-4 text-micro text-ink-3">
                         <span>evidence <Evidence cid={j.evidenceCid} /></span>
-                        {j.llm && <span>decided with <span className="font-mono text-ink-2">{j.llm.model}</span> via {j.llm.provider}</span>}
+                        {j.llm && <span><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
                       </div>
                     </li>
                   ))}
@@ -632,7 +670,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   const pid = jurorPageId(j.address);
                   return (
                     <li key={j.address} className="flex items-center justify-between gap-3 px-6 py-3">
-                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false)}</Link> : jurorName(j, audit)}
+                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false, retired)}</Link> : jurorName(j, audit, true, retired)}
                       {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : noReveal(j) ? <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`}>{settled ? '✕ no reveal' : '○ did not reveal'}</span> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
                     </li>
                   );
@@ -655,7 +693,7 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
         </aside>
       </div>
 
-      {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} era={c.era} audit={audit} />}
+      {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} era={c.era} audit={audit} retired={retired} />}
       {c.status === 'settled' && !c.settlement && (
         <div className="rounded-md border border-line bg-surface px-6 py-5">
           <p className="font-serif text-h3 text-ink">Settled, but the per-juror rows are not in the scanned window</p>

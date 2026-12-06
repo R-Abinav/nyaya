@@ -162,6 +162,13 @@ export interface EvidenceTrail {
   /** true while the commit window is open: ruling, confidence and analysis are withheld by the backend. */
   sealed?: boolean;
   sealedUntil?: number;
+  /** Exact spend as a tinybar string, when the backend sends it (preferred over the float totalSpent). */
+  totalSpentTinybar?: string;
+  confidenceBps?: number;
+  /** Which free LLM answered the final turn. */
+  llm?: { provider: string; model: string };
+  /** Per-turn record; attempts lists providers that failed before the one that answered (a fallback). */
+  llmTurns?: Array<{ turn: number; provider: string; model: string; at?: string; attempts?: Array<{ provider: string; model?: string; error?: string }> }>;
 }
 
 // ─── Fleet (GET /fleet, GET /fleet/audit) ────────────────────────────────────

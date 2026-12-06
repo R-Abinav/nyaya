@@ -3,7 +3,7 @@ import { isCourtCost, useActivityFeed, useFleetAudit, useJurorList, useNow, useP
 import type { Case } from '../types';
 import { toMillis } from '../lib/format';
 import { Ago, AccountLink, ErrorState, Hbar, LiveDot, Panel, Skeleton, SlowNotice, TopicLink, TxLink, describeError } from './kit';
-import { STAGE_TEXT, chainCaseStage, stalledText } from './case-status';
+import { PreEventChip, PreEventToggle, STAGE_TEXT, chainCaseStage, displayQuestion, isPreEvent, stalledText, useShowPreEvent } from './case-status';
 import { EnsName } from './fleet';
 
 const VERB: Record<string, string> = {
@@ -35,7 +35,7 @@ function OpenDocket({ cases, now }: { cases: Case[]; now: number }) {
           return (
             <li key={c.id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-4 text-micro">
               <Link to={`/cases/${c.id}`} className="font-mono text-ink hover:text-accent">#{c.id}</Link>
-              <span className="truncate text-ink-2" title={c.title}>{c.title}</span>
+              <span className="flex min-w-0 items-baseline gap-2"><span className="truncate text-ink-2" title={displayQuestion(c.title)}>{displayQuestion(c.title)}</span><PreEventChip era={c.era} /></span>
               <span className={`font-mono ${st.tone}`} title={st.title}>{st.label}</span>
             </li>
           );
@@ -53,7 +53,11 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
   const ownCases = usePolled<Case[]>(casesProp ? null : '/cases', 30_000);
   const cases = casesProp ?? ownCases;
   const now = useNow(5000);
-  const unsettled = (cases.data ?? []).filter(c => c.status !== 'resolved');
+  const [showPreEvent, setShowPreEvent] = useShowPreEvent();
+  // List filter only: rows for pre-event (ETHOnline prior work) cases are hidden unless the toggle is on.
+  const preEventIds = new Set((cases.data ?? []).filter(c => isPreEvent(c.era)).map(c => c.id));
+  const hiddenCase = (id: string | null) => !showPreEvent && id !== null && preEventIds.has(String(id));
+  const unsettled = (cases.data ?? []).filter(c => c.status !== 'resolved' && !hiddenCase(c.id));
 
   const nameOf = (addr: string | null) => {
     if (!addr) return null;
@@ -70,7 +74,7 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
     rows.push({ kind: 'ledger', key: `hcs-${entry.sequenceNumber}`, at: toMillis(entry.consensusTimestamp), caseId: entry.caseId, entry, topicId: ledger!.data!.topicId });
   }
   rows.sort((a, b) => b.at - a.at);
-  const shown = rows.slice(0, limit);
+  const shown = rows.filter(r => !hiddenCase(r.caseId)).slice(0, limit);
 
   const stale = feed.error && feed.data;
   return (
@@ -79,6 +83,11 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
       title="Live activity"
       aside={feed.error && !feed.data ? <LiveDot state="offline">Feed offline</LiveDot> : stale ? <LiveDot state="stale" /> : feed.data ? <LiveDot state="live">Polling Hedera testnet</LiveDot> : null}
     >
+      {preEventIds.size > 0 && (
+        <div className="flex justify-end border-b border-line px-6 py-2">
+          <PreEventToggle count={preEventIds.size} show={showPreEvent} onChange={setShowPreEvent} />
+        </div>
+      )}
       {unsettled.length > 0 && <OpenDocket cases={unsettled} now={now} />}
       {feed.loading && !feed.data ? (
         <ul className="divide-y divide-line">
@@ -97,7 +106,7 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
       ) : shown.length === 0 ? (
         <div className="px-6 py-8">
           <p className="font-serif text-h3 text-ink">
-            {cases.data && unsettled.length === 0 ? 'Nothing on the docket' : 'No recent resolver events'}
+            {cases.data && unsettled.length === 0 ? 'Nothing on the docket' : 'No recent resolver events'}{!showPreEvent && preEventIds.size > 0 ? ' (ETHOnline cases hidden)' : ''}
           </p>
           <p className="mt-1 max-w-xl text-body text-ink-2">
             {unsettled.length > 0
@@ -105,7 +114,7 @@ export function LiveActivityPanel({ ledger, limit = 10, cases: casesProp }: { le
               : cases.error && !cases.data
                 ? `The case list could not be read (${describeError(cases.error, 'cases').detail}), so open cases cannot be ruled out. `
                 : cases.data
-                  ? 'Every case on NyayaResolver is settled. '
+                  ? showPreEvent || preEventIds.size === 0 ? 'Every case on NyayaResolver is settled. ' : 'Every Agentic Markets case on NyayaResolver is settled. '
                   : 'Checking the case list on NyayaResolver… '}
             A new case, commit or reveal shows up here within seconds. <Link to="/hire" className="link-ext">Hire the Court</Link> to start one.
           </p>

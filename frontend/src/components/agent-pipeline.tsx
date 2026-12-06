@@ -3,6 +3,11 @@ import { Link } from 'react-router-dom';
 import type { JurorInfo, ToolCall } from '../types';
 import { useJurorReasoning } from '../lib/hooks';
 import { useHealth } from '../lib/court';
+import { bpsToPct } from '../lib/format';
+import { Hbar } from './kit';
+
+/** HBAR float from the trail → tinybar, so the shared Hbar component shows every significant decimal. */
+const toTinybar = (hbar: number) => Math.round(hbar * 1e8);
 
 interface JurorPipelineProps {
   juror: JurorInfo;
@@ -55,7 +60,7 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
                 jurorAgent.js's executeToolCall computes cost in HBAR, not tinybars, before it's ever
                 recorded. Dividing by 1e8 here (treating it as raw tinybars) rendered every real spend as
                 ~0.00 HBAR regardless of the real amount — a genuine unit bug, not a display choice. */}
-            {trail ? `${trail.totalSpent.toFixed(2)} HBAR spent` : loading ? 'Loading…' : inFlight ? 'Investigating…' : 'no trail'}
+            {trail ? <><Hbar tinybar={trail.totalSpentTinybar ?? toTinybar(trail.totalSpent)} decimals={8} /> spent</> : loading ? 'Loading…' : inFlight ? 'Investigating…' : 'no trail'}
           </span>
           {isResolved && trail?.selectedOutcome && (
             <OutcomeChip outcome={isCorrect ? 'correct' : 'incorrect'} />
@@ -96,7 +101,7 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
                     Called {call.toolName}
                   </h4>
                   <span className="text-[10px] text-muted-fg px-1.5 py-0.5 rounded-full border border-line bg-canvas">
-                    Cost: {call.cost.toFixed(2)} HBAR
+                    Cost: <Hbar tinybar={toTinybar(call.cost)} decimals={8} />
                   </span>
                 </div>
               </div>
@@ -136,9 +141,15 @@ export function JurorPipeline({ juror, caseId, caseOutcome }: JurorPipelineProps
               )}
               {trail.selectedOutcome && (
                 <p className="mt-2 text-sm font-medium text-accent">
-                  Selected Outcome: {trail.selectedOutcome} (Fraction: {trail.bettingFraction})
+                  Selected Outcome: {trail.selectedOutcome}
+                  {trail.bettingFraction != null && Number.isFinite(trail.bettingFraction)
+                    ? ` (Fraction: ${trail.bettingFraction})`
+                    : trail.confidenceBps != null
+                      ? ` (confidence ${bpsToPct(trail.confidenceBps, false)})`
+                      : null}
                 </p>
               )}
+              {trail.llm && <TrailLlm trail={trail} />}
             </div>
           </div>
         )}
@@ -198,5 +209,17 @@ function OutcomeChip({ outcome }: { outcome: 'correct' | 'incorrect' }) {
     <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${isCorrect ? 'bg-correct/10 text-correct' : 'bg-incorrect/10 text-incorrect'}`}>
       {isCorrect ? 'Correct' : 'Incorrect'}
     </span>
+  );
+}
+
+/** "decided with <model> via <provider>", plus the providers that failed first when a fallback answered. */
+function TrailLlm({ trail }: { trail: NonNullable<ReturnType<typeof useJurorReasoning>['trail']> }) {
+  const failed = (trail.llmTurns ?? []).flatMap(t => t.attempts ?? []);
+  const failedProviders = [...new Set(failed.map(a => a.provider))].filter(p => p !== trail.llm?.provider);
+  return (
+    <p className="mt-1 text-micro text-ink-3">
+      decided with <span className="font-mono text-ink-2">{trail.llm!.model}</span> via {trail.llm!.provider}
+      {failedProviders.length > 0 && <span className="text-pending"> · fallback: {failedProviders.join(', ')} failed first</span>}
+    </p>
   );
 }
