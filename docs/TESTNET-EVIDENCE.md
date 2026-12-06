@@ -620,3 +620,40 @@ Operator `0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59` (Hedera `0.0.10465526`) ch
 - `juror-c.nyaya.eth`: subname [`0xf2191cfc…9d83`](https://sepolia.etherscan.io/tx/0xf2191cfc9d6d5d1345845075c7e83c2c9d36af44724741f0dc622a1524429d83), EAC profile [`0xcd7a528b…42c7`](https://sepolia.etherscan.io/tx/0xcd7a528bab17c63e1e65113fe5a6e1c0ba7b0eb952127c8572079db35b3f42c7), EAC strategy [`0xfe1d38b1…df4`](https://sepolia.etherscan.io/tx/0xfe1d38b18ee6dcd72284d6c99c54f674af7819b8e2aa05e5d69299a986a2fdf4), records [`0x9426dc96…061c`](https://sepolia.etherscan.io/tx/0x9426dc96c84d09c5cbd3a0b7f0d056dbd3b17c81e0e913f84e0076d46065f61c)
 
 Backend database moved to Render Postgres (`DATABASE_URL` in `.env` only); all 4 Prisma migrations applied.
+
+## Fleet turnover: ETHOnline jurors retired, juror-4/5/6 spawned (Dec 6, ~14:20–14:30 IST, new work)
+
+`node backend/scripts/fleet.js retire <id> "keys unavailable"` for each ETHOnline juror (their private keys were not available to this build). History and share tokens stay.
+| Juror | ENS status record (Sepolia) | HCS verdict-topic event |
+|---|---|---|
+| skeptic `juror-a.nyaya.eth` → retired | [`0x84e78a06…73bd`](https://sepolia.etherscan.io/tx/0x84e78a061749ca1f90e0da30953be3e16e8a97acb5aad12b9a1a32add5e873bd) | [#1](https://hashscan.io/testnet/topic/0.0.11759456/message/1) |
+| pragmatist `juror-b.nyaya.eth` → retired | [`0xa874eb62…b8c9`](https://sepolia.etherscan.io/tx/0xa874eb626caa22ca55a5ab7914d56e3ee72281d252a20aa14843372b2588b8c9) | [#2](https://hashscan.io/testnet/topic/0.0.11759456/message/2) |
+| maverick `juror-c.nyaya.eth` → retired | [`0xc1239081…fabc`](https://sepolia.etherscan.io/tx/0xc12390819c713e58070c154febc26757288a38bd280444d9f12ddadb0bcafabc) | [#3](https://hashscan.io/testnet/topic/0.0.11759456/message/3) |
+
+`node backend/scripts/fleet.js spawn <parent>` (funding main 10 / hot 5 / treasury 10 HBAR). Each new juror is on probation (no share token until 3 graded cases).
+| New juror | Parent | ERC-8004 agentId | Key txs | HCS |
+|---|---|---|---|---|
+| `juror-4.nyaya.eth` | juror-a | 11991 ([tx](https://sepolia.etherscan.io/tx/0xe09b1497f6f086aba0a7fcf18d2c1790a3a926b6813972371f1f77a28d6a3438)) | subname [`0x0cc1c0b8…1c7c`](https://sepolia.etherscan.io/tx/0x0cc1c0b81734b2627a2b39371e26a21c31556ec5b8f744a2fa5562651eb91c7c), records [`0x2d3088a7…2a46`](https://sepolia.etherscan.io/tx/0x2d3088a7255843f7d3716e67bd5d7b99e952ecf8b63955e8eba430dbe17d2a46), registerJuror [`0x31387d83…4a9a`](https://hashscan.io/testnet/transaction/0x31387d839537502486c4c56dda22168bb78d3b84ba60d8bc5e12879e9f764a9a), fund treasury [`0x8960a384…2b95`](https://hashscan.io/testnet/transaction/0x8960a384b7194f56be6e23b6f8db446984bc4e40aa84f4f5990244e19a142b95) | [#4](https://hashscan.io/testnet/topic/0.0.11759456/message/4) |
+| `juror-5.nyaya.eth` | juror-b | 11992 ([tx](https://sepolia.etherscan.io/tx/0x1b88c675b12ebefe6be5ed03c8d4eb02872c9e7f6128021bee5bf31eb74676b6)) | all steps in `backend/src/config/fleet.json` → `spawnSteps` | [#5](https://hashscan.io/testnet/topic/0.0.11759456/message/5) |
+| `juror-6.nyaya.eth` | juror-c | 11993 ([tx](https://sepolia.etherscan.io/tx/0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a)) | all steps in `backend/src/config/fleet.json` → `spawnSteps` | [#6](https://hashscan.io/testnet/topic/0.0.11759456/message/6) |
+
+Not written (honest gaps, logged by the spawn): ENSIP-24 `payment-preference` (operator lacks `ROLE_SET_DATA` on the PermissionedResolver), `agent-endpoint[web]` (no public API URL yet).
+
+### Bug found live: hollow hot wallets → every x402 evidence call failed
+Spawn funded the hot wallets with a plain EVM transfer, which creates **hollow** Hedera accounts (alias, no key). The x402 exact scheme needs the payer to sign a native transfer, so case 11's evidence calls all came back 402 (the juror treasury withdrawals for them are real spend and stay on the record). Fixed by completing each account (HIP-583: it pays a 1-tinybar transfer signed with its own key):
+`0.0.11759655@1796547662.621674799`, `0.0.11759684@1796547663.285096116`, `0.0.11759708@1796547666.460385791` (all SUCCESS). The spawn now does this itself (`activateHot` step). Verification call after the fix: juror-4's hot wallet paid `/evidence/repo-stars` (0.003 HBAR, facilitator tx `0.0.7162784@1796547683.740132073`) → HTTP 200 with live GitHub data. That one call was a manual check, outside any juror's reasoning loop.
+
+## First Court cases hired over x402 (Dec 6, ~14:30 IST, new work)
+Payer: the **builder-funded test payer** `0.0.11759750`, not an outside party.
+| Case | Question | x402 payment (fee 1.3 HBAR) | openCase |
+|---|---|---|---|
+| 11 | Will react/react have at least 260000 GitHub stars at resolution time? | `0.0.7162784@1796547574.041146135` | [`0x6e34323e…9255`](https://hashscan.io/testnet/transaction/0x6e34323e11e921e8c5b4536729dac3741f8f81c702bce5ca61c62e4a8aa89255) |
+| 12 | Will torvalds/linux have at least 257400 GitHub stars at resolution time? | (see Court ledger topic) | [`0x15bfc471…9055`](https://hashscan.io/testnet/transaction/0x15bfc471b43ef9fdb21cf9d0dfdd3c202eb2dc0a97d74cc9703831d746ff9055) |
+
+**Case 12 evidence paid over x402 (after the hot-wallet fix).** Each juror withdrew from its JurorTreasury (case-tagged) and paid the gateway through the Blocky402 facilitator. Call counts differ by juror:
+| Juror | Withdrawal (Hedera EVM tx) | x402 payment (facilitator tx) | Tool |
+|---|---|---|---|
+| juror-5 (Pragmatist) | [`0xcf01d25e…dfd0c`](https://hashscan.io/testnet/transaction/0xcf01d25e521e202e022d6b1048a4a3b29dfdb0a84c8a68d6800013a22f9dfd0c) | `0.0.7162784@1796547787.128705121` | get_repo_stars 0.003 |
+| juror-5 (Pragmatist) | [`0x3590208d…f8a5`](https://hashscan.io/testnet/transaction/0x3590208da266f19d084e56f8f1e5e95f5bdbfd1bfa1d5df9704719ad3e26f8a5) | `0.0.7162784@1796547801.969606582` | get_repo_activity 0.005 |
+| juror-4 (Skeptic) | [`0x1692cc00…d64d`](https://hashscan.io/testnet/transaction/0x1692cc00462c3e40803d7221cea0b65ee5185634f05d54992f60156e99d9d64d) | `0.0.7162784@1796547791.756703750` | get_repo_stars 0.003 |
+| juror-6 (Maverick) | [`0xd69c7638…9a84`](https://hashscan.io/testnet/transaction/0xd69c76386ceebf6d3eab3172b016940f0999c1befa5d8c55f5c6a66b34829a84) | `0.0.7162784@1796547793.980755214` | get_repo_stars 0.003 |
