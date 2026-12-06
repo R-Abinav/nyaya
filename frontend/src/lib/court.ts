@@ -178,6 +178,8 @@ export interface HealthResponse {
   ok: boolean;
   court: { accountId: string; evmAddress: string; balanceTinybar: string } | { error: string; missing?: string[] };
   runner: {
+    /** false when this API process runs with RUNNER_ENABLED=false (the runner lives on another host and shares the DB). */
+    enabled?: boolean;
     running?: boolean;
     lastScanBlock?: string | null;
     lastTickAt?: string | null;

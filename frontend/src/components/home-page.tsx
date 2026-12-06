@@ -29,14 +29,43 @@ function RunnerStatus() {
       {lastErrStale ? 'earlier runner error' : 'runner error'}{lastErrAt ? ` ${timeAgo(lastErrAt, now)}` : ''}: {lastErr}
     </span>
   ) : null;
+  // This API process may run without its own runner (RUNNER_ENABLED=false) while the single runner works on the
+  // operator's machine and writes its heartbeat to the shared database. A heartbeat under 2 minutes old means that
+  // runner is alive; an older one means it is not, and the banner says so.
+  const tickAgeMs = r.lastTickAt ? now - Date.parse(r.lastTickAt) : Infinity;
+  const remote = r.enabled === false;
+  const remoteAlive = remote && tickAgeMs < 120_000;
+  if (remote && !remoteAlive) {
+    return (
+      <span className="flex items-center gap-3" title={r.error}>
+        <LiveDot state="offline">Runner offline</LiveDot>
+        <span className="font-mono text-micro text-ink-3">{r.lastTickAt ? `operator's runner last ticked ${timeAgo(r.lastTickAt, now)}` : "operator's runner has not ticked"}</span>
+      </span>
+    );
+  }
   // /health answers ok:false when a part of the stack is down or unconfigured: never show a green LIVE then.
+  const otherProblems = !health.data.ok && !(remoteAlive && (() => {
+    const court = health.data.court;
+    return !(court && 'error' in court) && health.data.topics?.ledger && health.data.topics?.verdicts && !(lastErr && !lastErrStale);
+  })());
+  if (remoteAlive && !otherProblems) {
+    return (
+      <span className="flex flex-col items-end gap-1">
+        <span className="flex items-center gap-3">
+          <LiveDot state="live" />
+          <span className="font-mono text-micro text-ink-3">runner on the operator's machine · tick {timeAgo(r.lastTickAt!, now)}</span>
+        </span>
+        {lastErrLine}
+      </span>
+    );
+  }
   if (!health.data.ok) {
     const reasons: string[] = [];
     const court = health.data.court;
     if (court && 'error' in court) reasons.push(court.error);
     if (!health.data.topics?.ledger) reasons.push('HCS ledger topic not configured');
     if (!health.data.topics?.verdicts) reasons.push('HCS verdict topic not configured');
-    if (!r.running) reasons.push(`runner: ${r.error ?? 'not running'}`);
+    if (!r.running && !remoteAlive) reasons.push(`runner: ${r.error ?? 'not running'}`);
     if (lastErr && !lastErrStale) reasons.push(`runner error: ${lastErr}`);
     const reason = reasons.length ? reasons.join(' · ') : '/health returned ok: false with no reason';
     return (
@@ -123,7 +152,9 @@ export function HomePage() {
   const operable = audit.data?.operableJurors;
   const ensParent = ensParentOf((fleetJurors ?? js).map(j => j.ensName));
   const ensState = ensParentState(audit.data);
-  const withShares = js.filter(j => j.sharePrice.registered).length;
+  // Investable = serving (active/probation) jurors with a registered share token; a retired juror's token is frozen.
+  const servingAddrs = new Set((fleetJurors ?? []).filter(j => j.status === 'active' || j.status === 'probation').map(j => j.address.toLowerCase()));
+  const investable = js.filter(j => j.sharePrice.registered && servingAddrs.has(j.address.toLowerCase())).length;
   const resolver = config.data?.contracts.NyayaResolver;
 
   return (
@@ -149,7 +180,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section aria-label="Live counters" className="-mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="Live counters" className="-mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatTile
           label="Court revenue"
           loading={ledger.loading && !ledger.data}
@@ -157,18 +188,8 @@ export function HomePage() {
           error={ledger.error}
           onRetry={ledger.reload}
           value={t ? <Hbar tinybar={t.revenueTinybar} /> : undefined}
-          sub="fees paid over x402"
+          sub="fees agents paid over x402"
           source={ledger.data ? <TopicLink topicId={ledger.data.topicId}>HCS ledger {ledger.data.topicId}</TopicLink> : <span className="text-ink-3">source: HCS ledger topic</span>}
-        />
-        <StatTile
-          label="Court cost"
-          loading={ledger.loading && !ledger.data}
-          slow={ledger.slow}
-          error={ledger.error}
-          onRetry={ledger.reload}
-          value={t ? <Hbar tinybar={t.costTinybar} /> : undefined}
-          sub={t ? <CostBreakdown totals={t} entries={ledger.data?.entries ?? []} /> : undefined}
-          source={<span className="text-ink-3">mirror node read · juror-paid evidence excluded</span>}
         />
         <StatTile
           label="Margin"
@@ -177,8 +198,8 @@ export function HomePage() {
           error={ledger.error}
           onRetry={ledger.reload}
           value={t ? <Hbar tinybar={t.marginTinybar} signed /> : undefined}
-          sub={t ? `${marginBps !== null ? `${(marginBps / 100).toFixed(1)}% of revenue` : 'no revenue yet'}${t.excludes?.length ? ` · leaves out ${t.excludes.length} unmeasured costs` : ''}` : undefined}
-          source={<Link to="/ledger" className="link-ext">Court ledger{t?.excludes?.length ? ': what it leaves out' : ''}</Link>}
+          sub={t ? <>after <Hbar tinybar={t.costTinybar} /> cost{marginBps !== null ? ` · ${(marginBps / 100).toFixed(1)}% of revenue` : ''}</> : undefined}
+          source={<Link to="/ledger" className="link-ext">Court ledger{t?.excludes?.length ? ` (excludes ${t.excludes.length} unmeasured costs)` : ''}</Link>}
         />
         <StatTile
           label="Cases resolved"
@@ -187,7 +208,7 @@ export function HomePage() {
           error={cases.error}
           onRetry={cases.reload}
           value={cases.data ? resolved : undefined}
-          sub={cases.data ? `${open} in progress${awaitingSettlement ? ` (${awaitingSettlement} awaiting settlement)` : ''} · ${stalled ? `${stalled} stalled · ` : ''}${cancelled} cancelled · ${list.length} total` : undefined}
+          sub={cases.data ? `${open} in progress${stalled ? ` · ${stalled} stalled` : ''}${cancelled ? ` · ${cancelled} cancelled` : ''}` : undefined}
           source={resolver ? <ExtLink href={explorerUrl('contract', resolver)}>NyayaResolver</ExtLink> : <span className="text-ink-3">NyayaResolver on Hedera</span>}
         />
         <StatTile
@@ -196,50 +217,26 @@ export function HomePage() {
           slow={jurors.slow}
           error={jurors.error}
           onRetry={jurors.reload}
-          value={
-            fleetJurors ? (
-              <>
-                {serving}
-                {operable !== undefined ? (
-                  <span title="active or probation jurors whose keys this server holds (GET /fleet/audit operableJurors)" className={`ml-2 text-ui ${operable === 0 ? 'text-slashed' : operable < serving ? 'text-pending' : 'text-ink-3'}`}>
-                    {operable === 0 ? 'none can act' : `${operable} can act`}
-                  </span>
-                ) : audit.loading ? (
-                  <span className="ml-2 text-ui text-ink-3">checking keys…</span>
-                ) : null}
-              </>
-            ) : jurors.data ? js.length : undefined
-          }
+          value={fleetJurors ? serving : jurors.data ? js.length : undefined}
           sub={
             <>
-              {fleetJurors
-                ? `active + probation${onProbation ? ` (${onProbation} on probation)` : ''} · ${retired} retired · ${fleetJurors.length} registered`
-                : `${js.length} registered`}
-              {audit.data && !fleetJurors ? (
-                <span className={audit.data.operableJurors < js.length ? 'text-pending' : ''}> · {audit.data.operableJurors} operable (keys on this server)</span>
+              {operable !== undefined ? (
+                <span className={operable === 0 ? 'text-slashed' : operable < serving ? 'text-pending' : ''}>{operable === 0 ? 'none can act' : `${operable} can act`}</span>
               ) : audit.error ? (
-                <span className="text-slashed"> · operable count unknown (audit failed)</span>
-              ) : null}
-              {jurors.data ? ` · ${withShares} with a share token` : ''}
+                <span className="text-slashed">operable count unknown</span>
+              ) : (
+                'checking keys…'
+              )}
+              {onProbation ? ` · ${onProbation} on probation` : ''}
+              {jurors.data && fleetJurors ? ` · ${investable} investable` : ''}
               {ensState && !ensState.registered && <span className="mt-1 block text-pending">{ensExpiredText(ensState)}</span>}
             </>
           }
           source={
             ensParent ? (
-              ensState && !ensState.registered ? (
-                <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`} className="text-pending" title={ensExpiredText(ensState)}>{ensParent} on Sepolia: expired</ExtLink>
-              ) : (
-                <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`}>{ensParent} on Sepolia{ensState?.registered ? '' : audit.loading ? ' (checking…)' : ''}</ExtLink>
-              )
-            ) : !fleet.data && !jurors.data ? (
-              // Names not read yet: say so. "Unknown" only once a read answered (or both reads failed).
-              fleet.error && jurors.error ? (
-                <span className="text-slashed">ENS parent unknown: juror names could not be read</span>
-              ) : (
-                <span className="text-ink-3">reading juror ENS names…</span>
-              )
+              <ExtLink href={`https://sepolia.app.ens.domains/${ensParent}`} className={ensState && !ensState.registered ? 'text-pending' : undefined}>{ensParent} on Sepolia{ensState && !ensState.registered ? ': expired' : ''}</ExtLink>
             ) : (
-              <span className="text-ink-3">ENS parent unknown (juror names disagree or missing)</span>
+              <span className="text-ink-3">{fleet.error && jurors.error ? 'juror names could not be read' : 'reading juror ENS names…'}</span>
             )
           }
         />
