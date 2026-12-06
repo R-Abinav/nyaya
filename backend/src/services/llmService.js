@@ -111,8 +111,13 @@ function cacheSet(key, value) {
 
 // --- request shaping ---------------------------------------------------------------------------------------
 
-/** Only standard OpenAI message fields, so a transcript started on one provider can continue on another. */
-function sanitizeMessages(messages) {
+/**
+ * Only standard OpenAI message fields, so a transcript started on one provider can continue on another.
+ * keepGoogleExtras: Gemini's thinking models attach extra_content.google.thought_signature to each tool call and
+ * reject the next turn with HTTP 400 "Function call is missing a thought_signature" if it is dropped; it is sent
+ * back only to Gemini (other providers may reject the unknown field).
+ */
+function sanitizeMessages(messages, { keepGoogleExtras = false } = {}) {
   return messages.map(m => {
     const out = { role: m.role, content: m.content ?? (m.tool_calls ? null : '') };
     if (m.tool_calls && m.tool_calls.length) {
@@ -120,6 +125,7 @@ function sanitizeMessages(messages) {
         id: tc.id,
         type: 'function',
         function: { name: tc.function.name, arguments: typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments ?? {}) },
+        ...(keepGoogleExtras && tc.extra_content ? { extra_content: tc.extra_content } : {}),
       }));
     }
     if (m.role === 'tool') out.tool_call_id = m.tool_call_id;
@@ -165,6 +171,8 @@ function extractMessage(data, jsonMode) {
         name: tc.function && tc.function.name,
         arguments: typeof tc.function?.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function?.arguments ?? {}),
       },
+      // Gemini's thought signature: must go back to Gemini on the next turn (see sanitizeMessages).
+      ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
     }))
     : undefined;
   let content = typeof raw.content === 'string' ? raw.content : null;
@@ -213,6 +221,7 @@ async function callProviderOnce(provider, body, timeoutMs = env.LLM_TIMEOUT_MS) 
     if (error.name === 'AbortError') {
       const err = new Error(`timeout after ${timeoutMs} ms`);
       err.retryable = true;
+      err.timeout = true;
       throw err;
     }
     if (error.status === undefined && error.retryable === undefined) error.retryable = true; // network failure
@@ -259,7 +268,8 @@ async function complete({ messages, tools, preferFast = false, preferProvider, m
       continue;
     }
 
-    const body = buildBody({ model: provider.model, messages: cleanMessages, tools, maxTokens, temperature, jsonMode });
+    const providerMessages = name === 'gemini' ? sanitizeMessages(messages, { keepGoogleExtras: true }) : cleanMessages;
+    const body = buildBody({ model: provider.model, messages: providerMessages, tools, maxTokens, temperature, jsonMode });
     for (let attempt = 0; attempt <= MAX_RETRIES_PER_PROVIDER; attempt++) {
       if (timeLeft() <= 0) {
         attempts.push({ provider: name, model: provider.model, error: deadlineError() });
@@ -285,6 +295,11 @@ async function complete({ messages, tools, preferFast = false, preferProvider, m
           break;
         }
         if (!error.retryable || attempt === MAX_RETRIES_PER_PROVIDER) break;
+        // A timeout already cost a full LLM_TIMEOUT_MS; retrying the same overloaded provider would cost that again
+        // (≈75 s for three tries). Move on to the next provider instead; 429/5xx still get their short backoff retries.
+        if (error.timeout) break;
+        // A daily/free quota 429 ("free-models-per-day", Gemini "exceeded your current quota") won't clear in seconds.
+        if (error.status === 429 && /per-day|quota/i.test(error.message)) break;
         const backoff = Math.min(error.retryAfterMs || BASE_BACKOFF_MS * 2 ** attempt, MAX_RETRY_AFTER_MS);
         if (backoff >= timeLeft()) break; // the retry could not start before the deadline; try the next provider
         await sleep(backoff);
