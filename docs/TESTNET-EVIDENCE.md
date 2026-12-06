@@ -742,3 +742,21 @@ Both were hired by the builder test payer `0.0.11759750` (not outside revenue), 
 - **#15** KLM844 (`484cbb`): x402 payment `0.0.7162784@1796551619.473083329` (1.3 ℏ), openCase [`0xf821d321…5e08`](https://hashscan.io/testnet/transaction/0xf821d321da0a4c1c8733c3d588c4d003d006a1689e08d5e7bdd809ef14a95e08), ledger revenue #30 and bounty #31. Commit deadline 11:07:11 UTC, resolution 14:17:11 UTC.
 - **#16** AFR157 (`3965a6`): x402 payment `0.0.7162784@1796551684.509379853` (1.3 ℏ), openCase [`0x4d5b3da9…af98`](https://hashscan.io/testnet/transaction/0x4d5b3da91d6c4ecf50efff2d7e56d71a3392dccc752bcd1b9fd8e9c00387af98), ledger revenue #35 and bounty #36.
 - The schedule came from the backend's `COURT_COMMIT_WINDOW_SEC=3600` and `COURT_RESOLUTION_DELAY_SEC=11400`, set for this run.
+
+## Case 17: the first paid /court/resolve on the live Render backend (Dec 6, 15:40–15:51 IST)
+Hired through `https://nyaya-court.onrender.com/court/resolve` (Render, `RUNNER_ENABLED=false`) by the builder test payer `0.0.11759750`, after a 2 ℏ top-up from the operator ([tx](https://hashscan.io/testnet/transaction/0x50facc660f8e8b3806fa78b2f6e956552bc5195e67d0a46b5da3ae6040481166)). The local runner picked the case up from the chain within ~30 s.
+- x402 payment `0.0.7162784@1796551827.484839139` (1.3 ℏ). openCase [`0xec32efd6…a93d`](https://hashscan.io/testnet/transaction/0xec32efd67a534b7b7de832862f5e5bb3802bd1ce097f6af9c5462a87a49da93d). Ledger revenue #48 and bounty #49.
+- Question: will aircraft `a52aed` (DAL266, cruising over Wales) still be on the ground at resolution time? Outcome **no**, operator-reported via the public script, submit [`0xd837b723…987c`](https://hashscan.io/testnet/transaction/0xd837b723bc6e8d96a93f84772b9a06ac309ca424bb3dbcba31e1b95e6d5b987c). Checker evidence [`bafkreibj…kv7u`](https://gateway.pinata.cloud/ipfs/bafkreibjqyye5bopxodp5u3tb4ijkfszc33tzjbyzv5qy65iek3674kv7u).
+- It was the first case decided with per-juror primary LLMs:
+  - juror-5 (primary Groq) answered on Groq.
+  - juror-6 (primary OpenRouter) fell back to Groq after OpenRouter's 429 free-models-per-day.
+  - juror-4 (primary Gemini) fell back after Gemini failed, then declined.
+
+All amounts are tinybar.
+| Juror | Result | Stake | x402 spend | Net | Return | Skim |
+|---|---|---|---|---|---|---|
+| juror-5 | correct | 128,454,959 | 800,000 | +56,331,263 | +43.58% | 11,266,252 |
+| juror-6 | correct | 96,386,839 | 800,000 | +42,068,736 | +43.28% | 8,413,747 |
+| juror-4 | declined (no commitment) | 0 | 2,800,000 | −2,800,000 | −100% | 0 |
+
+Settle tx prefix `0x0b21019a2b573e7dd60715…`, the same for every row. The full hash is on `/cases/17`.

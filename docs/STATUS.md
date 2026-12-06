@@ -1,5 +1,5 @@
 # Nyaya: status for Abinav
-Updated: 2026-12-06 ~15:50 IST (iteration 91)
+Updated: 2026-12-06 ~15:55 IST (iteration 91)
 
 ## ✅ What works now
 - **Live:** https://nyaya-court.vercel.app (frontend, redeployed 15:42 with the judge-review UI batch) and https://nyaya-court.onrender.com (API, `RUNNER_ENABLED=false`). The local backend on :3000 is the only runner.
@@ -21,15 +21,17 @@ Updated: 2026-12-06 ~15:50 IST (iteration 91)
 5. **Select the 3 partners:** Hedera, ENS, ParticleCS/Bloxchain. Fill in the Bloxchain feedback form (runbook §5).
 
 ## What's left before the 17:00 freeze
-- E2E pass #5 (running now, on the live link). Fix any journey blockers in the backend; any UI blocker goes to your session.
+- E2E pass #5 is done ([report](e2e/2026-12-06-1545/REPORT.md)): no journey failed. Left: **B1, the HashScan HCS link in `frontend/src/lib/format.ts:131`** (sent to your session, since you own the frontend), and the Render redeploy.
+- Case #17 (the first paid hire through Render) settled: outcome NO, juror-5 and juror-6 correct, juror-4 declined.
 - Final PROGRESS/STATUS, and STATUS: DONE once E2E is green.
 
 ## HUMAN NEEDED
+0. **Render redeploy:** dashboard → nyaya-court → Manual Deploy → latest commit. Auto-deploy didn't pick up d35515e/3284401, so live `/health` shows `ok:false` and live `/fleet` shows juror-6 still on probation.
 1. An outside payer for "Most Profitable Agent".
 2. Optional: `VITE_WALLETCONNECT_PROJECT_ID` (WalletConnect returns 403 on the shared id; MetaMask injected works).
 
 ## Latest E2E report
-- Pass #4: [e2e/2026-12-06-1500/REPORT.md](e2e/2026-12-06-1500/REPORT.md) (fixes in 3f6f2ab and 36f9916). Pass #5 is in progress: `e2e/2026-12-06-1545/`.
+- Pass #4: [e2e/2026-12-06-1500/REPORT.md](e2e/2026-12-06-1500/REPORT.md) (fixes in 3f6f2ab and 36f9916). Pass #5: [e2e/2026-12-06-1545/REPORT.md](e2e/2026-12-06-1545/REPORT.md).
 
 ## Risks
 - If OpenSky has no live state for KLM844 or AFR157 at 19:47 IST (an ocean gap or the transponder off), the runner refuses to invent an outcome and the case stays "awaiting outcome". Case #11 still covers the slash.
