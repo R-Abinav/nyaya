@@ -6,6 +6,7 @@ import { BuySharesPanel } from './buy-shares-panel';
 import { LiveActivityPanel } from './live-activity-panel';
 import { ErrorState, Spinner } from './ui';
 import { useFleet, useFleetAudit } from '../lib/court';
+import { EvolutionLogPanel, GovernancePanel } from './fleet-panels';
 import { EnsExpiredNote, EnsName, FleetStatusBadge, JurorFleetFacts, personaWithoutName } from './fleet';
 
 function returnPct(bps: string): number {
@@ -113,6 +114,11 @@ export function JurorsPage() {
           );
         })}
       </div>
+
+      <motion.div variants={reveal} className="mt-10 grid gap-6 lg:grid-cols-2">
+        <EvolutionLogPanel />
+        <GovernancePanel />
+      </motion.div>
 
       <motion.div variants={reveal} className="mt-10">
         <LiveActivityPanel />
