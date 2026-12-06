@@ -47,6 +47,17 @@ All of the following were written by Claude Code, reviewed by a separate reviewe
 
 The juror agents and the Court's question intake call **free-tier** LLMs: OpenRouter Nemotron free, then Groq, then Gemini. The provider and model that actually answered are recorded per call and shown in the UI. If every provider is rate-limited, the juror declines to rule. Inference cost is logged as 0 ("free tier").
 
+### Dec 6 afternoon (judge-review fixes, AI-assisted)
+- `backend/src/services/llmService.js`, `backend/src/services/jurorAgent.js`, `backend/src/config/jurors.js`: Claude Code added the per-juror primary LLM provider with recorded fallbacks, plus short persona evidence approaches. Abinav set the rule that prompts are never tuned so a specific juror wins.
+- `frontend/src/**`: Claude Code hid ETHOnline cases by default behind a toggle, muted retired jurors and fixed the E2E #4 minors. After that, Abinav's own session took over the UI for a declutter pass.
+- `backend/src/services/runner/index.js`: Claude Code made `/health` report a remote-runner heartbeat on API-only hosts.
+- Operations run by Claude Code with the existing scripts:
+  - juror-6's ATS token issuance (`script/ats/issueJurorShareToken.ts`) and one share buy;
+  - permissionless `cancel()` of the stalled ETHOnline cases;
+  - opening flight cases #15–#17 over x402 with the builder test payer.
+  Every tx is in `docs/TESTNET-EVIDENCE.md`.
+- The judge review (`docs/JUDGE-REVIEW.md`) was produced with an AI judging rubric at Abinav's request. He chose the fix order.
+
 ### What the human did (Abinav)
 
 Abinav came up with the product idea and set the direction, the plan and the priorities. He decided which prizes to target. He provides the wallet and API keys (written only to the gitignored `backend/.env`), funds the testnet accounts, sets up hosting, does Discord outreach for outside payers, records and narrates the demo video in his own voice, and submits.
