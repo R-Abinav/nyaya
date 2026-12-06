@@ -50,12 +50,18 @@ Each step prints tx ids + HashScan/Etherscan links. Paste them into `docs/TESTNE
 
 Show each tx in the explorer for 1–2 seconds; don't read hashes out. Cut waiting time (editing is fine, speeding up isn't). No music in place of speaking, no AI voiceover.
 
-## 2. Case IDs to show
-- Settled case with a slashed juror: **case 11** (`/cases/11`): juror-6 ruled yes and was slashed; outcome no. Its evidence calls failed (hollow hot wallets), which is disclosed.
-- Clean settled case, all three correct, real x402 evidence payments: **case 12** (`/cases/12`).
-- **Live case that settles while you record: case 13** (`/cases/13`, claude-code ≥ 158,330 stars). Commits close **17:56 IST**: before that, juror-6 shows as committed and hidden, and juror-4/5 show as declined. Reveal (trail pinned to IPFS) follows right after. Resolution is **18:41 IST**; the runner then submits the outcome and settles within ~1–2 min, and the ENS relay follows. Keep the local backend running (`/health`, runner `running`) until it settles. If you also run Render, start the local backend with nothing else changed and keep Render's `RUNNER_ENABLED=false` until case 13 is settled.
-- Case opened by an outside payer (Most Profitable Agent evidence): **[fill after keys / needs another team]**
-- Pre-event (ETHOnline) case, only as a "before" reference: case 10 on Resolver `0x5bcF…47D1` (historical, left alone by the runner).
+## 2. Case IDs to show (updated 15:45 IST, iteration 91)
+- **Hero clip: case 11** (`/cases/11`). The jurors' consensus said **YES**, the checked outcome was **NO**, and **juror-6 was slashed**. This is the finale's "a juror gets slashed" moment. Disclose in one line that its evidence calls failed (hollow hot wallets), which the page already says.
+- **Live flight cases, both hired over x402 by the builder test payer** (they are not outside revenue; say so):
+  - **case 15** (`/cases/15`): KLM844, ICAO24 `484cbb`, "still on the ground at resolution time?" [openCase](https://hashscan.io/testnet/transaction/0xf821d321da0a4c1c8733c3d588c4d003d006a1689e08d5e7bdd809ef14a95e08). Commits close **16:37 IST**. Resolution is **19:47 IST**; the runner settles it within ~1–2 min.
+  - **case 16** (`/cases/16`): AFR157, ICAO24 `3965a6`, same question. [openCase](https://hashscan.io/testnet/transaction/0x4d5b3da91d6c4ecf50efff2d7e56d71a3392dccc752bcd1b9fd8e9c00387af98). Commits close **~16:38 IST**; resolution **~19:48 IST**.
+  - Both aircraft were cruising north-west over Pakistan at FL320–360 when opened (~15:38 IST). The checker reads OpenSky at resolution time. If OpenSky has no live state for the aircraft then, the runner refuses to invent an outcome and the case stays "awaiting outcome" (honest, and shown that way). On camera, show the timeline, the per-juror LLM provider ("decided with … via …") and the evidence x402 payments.
+  - These are the first cases where each juror line asks its own primary LLM first: skeptic → Gemini, pragmatist → Groq, maverick → OpenRouter. Fallbacks are shown when they happen (Gemini answered 503 "high demand" in the 15:30 check, so juror-4 may show "fallback").
+- **Invest in a live juror: juror-6** (`/jurors/juror-6`) now has its own ATS share token NYJ6 [`0xcf03…a05d`](https://hashscan.io/testnet/contract/0xcf039Babc2f009C39F0E92F0AB9644D819Dda05d), priced off its on-chain return (0.7121 ℏ/share at −28.79%). A first real buy is on-chain ([tx](https://hashscan.io/testnet/transaction/0x30fbee4e73f74beb13b2c4d4f81367ed58db83790a3f1f7dce452a13744b5718)). **In-wallet click to try:** MetaMask on Hedera testnet → `/jurors/juror-6` → Buy 0.5 ℏ. Its own keys are on the control list, so use a different account.
+- Clean settled case, every juror correct, real x402 evidence payments: **case 12** (`/cases/12`). Case 14 (github-stars, trails on IPFS) also settled cleanly.
+- Case 13 (github-stars, settles 18:41 IST) **isn't the hero**; skip it unless you need filler.
+- ETHOnline cases are hidden by default (the "Show ETHOnline cases" toggle). The stalled #2/#5/#7/#9 were **cancelled on-chain** (permissionless after the grace period), so they no longer read as "stalled".
+- Case opened by an outside payer (Most Profitable Agent evidence): **[only if another team runs hire-nyaya.js against https://nyaya-court.onrender.com]**
 
 ## 3. Start a fresh case that settles while you record
 Use a question the public checker can re-verify. The defaults give a commit window of 360 s and a resolution delay of 240 s (~10 min end to end); the runner moves it through each state by itself.

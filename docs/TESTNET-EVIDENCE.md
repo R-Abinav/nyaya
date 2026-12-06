@@ -736,3 +736,9 @@ Cases #2, #5, #7 and #9 never got an outcome during ETHOnline. `NyayaResolver.ca
 - #5 [`0xf1e3edca…44fe`](https://hashscan.io/testnet/transaction/0xf1e3edca58ba4a349d3e4f186be2b37f4fe71341864969b561f51304cdc144fe)
 - #7 [`0x6baa2bbe…45e8`](https://hashscan.io/testnet/transaction/0x6baa2bbe6d175e01149d5990baf5fc940029580c7e84fda96eacf4212d4145e8)
 - #9 [`0x743dc1b1…4878`](https://hashscan.io/testnet/transaction/0x743dc1b163d04e6730997897f89eb3cee9521d3b017644c47475aa9dba6c4878)
+
+## Cases 15 and 16: flight-delay, hired over x402, first cases with per-juror primary LLMs (Dec 6, ~15:37 IST)
+Both were hired by the builder test payer `0.0.11759750` (not outside revenue), after a 1.5 ℏ top-up from the operator ([tx](https://hashscan.io/testnet/transaction/0x83891e23a9cd23d749449a9430908378798eff99ebf3ed579bfa6ddf2031e682)).
+- **#15** KLM844 (`484cbb`): x402 payment `0.0.7162784@1796551619.473083329` (1.3 ℏ), openCase [`0xf821d321…5e08`](https://hashscan.io/testnet/transaction/0xf821d321da0a4c1c8733c3d588c4d003d006a1689e08d5e7bdd809ef14a95e08), ledger revenue #30 and bounty #31. Commit deadline 11:07:11 UTC, resolution 14:17:11 UTC.
+- **#16** AFR157 (`3965a6`): x402 payment `0.0.7162784@1796551684.509379853` (1.3 ℏ), openCase [`0x4d5b3da9…af98`](https://hashscan.io/testnet/transaction/0x4d5b3da91d6c4ecf50efff2d7e56d71a3392dccc752bcd1b9fd8e9c00387af98), ledger revenue #35 and bounty #36.
+- The schedule came from the backend's `COURT_COMMIT_WINDOW_SEC=3600` and `COURT_RESOLUTION_DELAY_SEC=11400`, set for this run.
