@@ -12,7 +12,8 @@ export type CourtCaseStatus = 'opened' | 'investigating' | 'committed' | 'reveal
 export type PricingMode = 'normal' | 'raised' | 'closed';
 export type Ruling = 'yes' | 'no' | 'none';
 
-export interface LlmInfo { provider: string; model: string }
+/** `preferred` is the juror's own primary provider (fleet strategy llmPrimary); `fallback` says another provider answered. */
+export interface LlmInfo { provider: string; model: string; preferred?: string; fallback?: boolean }
 
 export interface QuoteResponse {
   quoteId: string;

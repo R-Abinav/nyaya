@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useChainConfigQ, useCourtCase, useFleet, useFleetAudit, useHealth, useJurorList, useNow, usePolled, type CaseJuror, type EvidenceCall, type LlmInfo, type CourtCaseDetail, type SettlementRow } from '../lib/court';
 import { ApiError } from '../lib/api';
@@ -70,14 +70,22 @@ function Step({ state, title, right, children, last = false }: { state: StepStat
 
 const ORDER = ['opened', 'investigating', 'committed', 'revealed', 'outcome', 'settled'] as const;
 
-/** "decided with <model> via <provider>". When the provider is not the first configured one in the server's
- *  current chain (GET /health llm), a fallback answered, and the line says so. */
+/** The public data source each case type's resolution checker reads (backend/src/services/runner/resolutionChecker.js). */
+const RESOLUTION_SOURCE: Record<string, string> = {
+  'rocket-launch': 'Launch Library 2 (launch status)',
+  'flight-delay': 'OpenSky Network (aircraft state at resolution time)',
+  'github-stars': 'GitHub API (repository star count)',
+};
+
+/** "decided with <model> via <provider>". Uses the juror's own primary and fallback flag as recorded in its trail;
+ *  older trails without them are compared against the first configured provider in the server's chain (GET /health). */
 function LlmLine({ llm, primary }: { llm: LlmInfo; primary: string | undefined }) {
-  const fallback = primary !== undefined && llm.provider !== primary;
+  const intended = llm.preferred ?? primary;
+  const fallback = llm.fallback ?? (intended !== undefined && llm.provider !== intended);
   return (
     <>
       decided with <span className="font-mono text-ink-2">{llm.model}</span> via {llm.provider}
-      {fallback && <span className="text-pending" title={`The server's juror LLM chain starts with ${primary}; this juror's answer came from ${llm.provider}, a fallback.`}> (fallback; primary is {primary})</span>}
+      {fallback && <span className="text-pending" title={`This juror's primary provider is ${intended ?? 'unknown'}; its answer came from ${llm.provider}, a fallback.`}> (fallback; primary is {intended ?? 'unknown'})</span>}
     </>
   );
 }
@@ -142,10 +150,41 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
     }
     return <p className="text-micro text-ink-3">No paid evidence calls recorded.</p>;
   }
+  return <EvidenceCallList calls={juror.evidenceCalls} />;
+}
+
+/** One summary line per juror (count, spend, tools, failures stated plainly), with every call one click away. */
+function EvidenceCallList({ calls }: { calls: EvidenceCall[] }) {
+  const [open, setOpen] = useState(false);
+  const failed = calls.filter(c => !c.ok);
+  const spend = calls.reduce((a, c) => a + callSpend(c), 0n);
+  const tools = [...new Set(calls.map(c => c.tool))];
+  return (
+    <div className="mt-2">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-micro text-ink-3">
+        <span>
+          {calls.length} paid evidence call{calls.length === 1 ? '' : 's'} · <Hbar tinybar={spend} className="text-ink-2" />
+        </span>
+        <span className="font-mono text-ink-2">{tools.join(', ')}</span>
+        {failed.length > 0 && (
+          <span className="font-mono text-slashed" title={failed[0].error}>
+            ✕ {failed.length === calls.length ? 'all' : failed.length} failed{paymentFailCode(failed[0].error) ? ` (payment${paymentFailCode(failed[0].error)})` : ''}
+          </span>
+        )}
+        <button type="button" onClick={() => setOpen(o => !o)} className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          {open ? 'hide calls' : 'show calls'}
+        </button>
+      </p>
+      {open && <EvidenceCallTable calls={calls} />}
+    </div>
+  );
+}
+
+function EvidenceCallTable({ calls }: { calls: EvidenceCall[] }) {
   return (
     <table className="mt-1 w-full border-collapse text-left">
       <tbody>
-        {juror.evidenceCalls.map((c, i) => (
+        {calls.map((c, i) => (
           <tr key={i} className="border-t border-line first:border-t-0">
             <td className="py-1.5 pr-4 font-mono text-num text-ink-2">{c.tool}</td>
             <td className="w-44 py-1.5 pr-4 text-right">
@@ -160,7 +199,7 @@ function EvidenceCalls({ juror, era, settlementRow }: { juror: CaseJuror; era: C
             </td>
             <td className="w-36 py-1.5 pr-4">{c.txId ? <TxLink hash={c.txId} label="x402 tx" /> : <span className="font-mono text-micro text-ink-3">no x402 tx</span>}</td>
             <td className="w-48 py-1.5 text-right">
-              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>{c.txId ? '✕ failed' : `✕ payment failed${paymentFailCode(c.error)}`}{c.error ? `: ${c.error}` : ''}</span>}
+              {c.ok ? <span className="font-mono text-micro text-ink-3">ok</span> : <span className="font-mono text-micro text-slashed" title={c.error}>{c.txId ? '✕ failed' : `✕ payment failed${paymentFailCode(c.error)}`}</span>}
             </td>
           </tr>
         ))}
@@ -426,15 +465,8 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-micro text-ink-3">
           <span className="font-mono text-ink-2">case #{c.caseId}</span>
           {c.caseType && <span className="font-mono">{c.caseType}</span>}
-          <span>opened by <AccountLink id={c.opener} /></span>
           <span>bounty <Hbar tinybar={c.bountyTinybar} className="text-ink-2" /> from {c.bountySource === 'court' ? 'the Court' : "the opener's wallet (opened directly on the Resolver, not a Court case)"}</span>
-          <span>open tx <TxLink hash={c.openTx} /></span>
-          {c.hcs.verdictTopic ? <span>verdict log <TopicLink topicId={c.hcs.verdictTopic} /></span> : <span>verdict log: HCS topic not configured on this server</span>}
-          <button type="button" onClick={() => setRaw(r => !r)} className="ml-auto underline decoration-dotted underline-offset-2 hover:text-ink">{raw ? 'Hide raw JSON' : 'Raw JSON'}</button>
         </p>
-        {raw && (
-          <pre className="scroll-thin mt-3 max-h-80 overflow-auto rounded-md border border-line bg-canvas p-4 font-mono text-[12px] leading-5 text-ink-2">{JSON.stringify(c, null, 2)}</pre>
-        )}
       </header>
 
       {cancelled && (
@@ -461,8 +493,8 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
             </Step>
 
             <Step
-              state={stepState(1)}
-              title="Jurors investigate"
+              state={cancelled ? (reached >= 1 ? 'done' : 'cancelled') : reached >= 4 ? 'done' : reached >= 1 ? 'active' : stepState(1)}
+              title="Jurors investigate, commit, reveal"
               right={
                 investigators.length > 0 ? (
                   <span title="Per call: the tagged treasury withdrawal when one was made, else the settled x402 amount">x402 spend <Hbar tinybar={totalSpend} decimals={8} /></span>
@@ -476,99 +508,62 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
                   <span className="text-ink-2">{c.era.label}.</span> {c.era.note}
                 </p>
               )}
+              <p className="mb-3 text-micro text-ink-3">
+                {revealed.length > 0
+                  ? `${revealed.length} of ${committed.length} committed juror${committed.length === 1 ? '' : 's'} revealed.`
+                  : committed.length > 0
+                    ? resolveMs > 0 ? `Verdicts are committed and hidden until the reveal window. Reveals close in ${countdown(resolveMs)}.` : `The reveal window closed; none of the ${committed.length} committed juror${committed.length === 1 ? '' : 's'} revealed.`
+                    : commitMs > 0 ? `Commit window closes in ${countdown(commitMs)}.` : 'No commitments.'}
+                {revealed.length > 0 && committed.some(noReveal) && (settled ? ' A juror that did not reveal was slashed at settlement.' : ' An unrevealed stake is slashed if the case settles, refunded if it is cancelled.')}
+              </p>
               {c.jurors.length === 0 ? (
                 <p className="text-micro text-ink-3">
-                  {commitMs > 0 ? `No juror has bought evidence yet. Commit window closes in ${countdown(commitMs)}.` : 'No juror activity was recorded for this case.'}
+                  {commitMs > 0 ? 'No juror has bought evidence yet.' : 'No juror activity was recorded for this case.'}
                 </p>
               ) : (
-                <div className="flex flex-col gap-4">
-                  {c.jurors.map(j => (
-                    <div key={j.address} className="rounded border border-line px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        {jurorPageId(j.address) ? <Link to={`/jurors/${jurorPageId(j.address)}`} className="hover:underline">{jurorName(j, audit, false, retired)}</Link> : jurorName(j, audit, true, retired)}
-                        {j.llm && <span className="text-micro text-ink-3"><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
+                <div className="flex flex-col gap-3">
+                  {c.jurors.map(j => {
+                    const pid = jurorPageId(j.address);
+                    const row = settlementRowFor(j.address);
+                    return (
+                      <div key={j.address} className="rounded border border-line px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+                          <span className="min-w-[10rem] flex-1">
+                            {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false, retired)}</Link> : jurorName(j, audit, true, retired)}
+                          </span>
+                          {j.revealed ? (
+                            <span className="flex items-baseline gap-2">
+                              <RulingWord ruling={j.ruling} />
+                              <span className="font-mono text-micro text-ink-2">{j.confidenceBps !== undefined ? bpsToPct(j.confidenceBps) : '—'}</span>
+                            </span>
+                          ) : noReveal(j) ? (
+                            <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`} title="The reveal window closed at the resolution time without a reveal from this juror.">
+                              {settled ? '✕ did not reveal · slashed' : '○ did not reveal'}
+                            </span>
+                          ) : j.committed && cancelled ? (
+                            <span className="font-mono text-micro text-ink-3">not revealed · refunded</span>
+                          ) : j.committed ? (
+                            <span className="font-mono text-micro text-pending">◐ committed · hidden until reveal</span>
+                          ) : j.declined ? (
+                            <span className="font-mono text-micro text-pending">◌ declined to rule</span>
+                          ) : (
+                            <span className="font-mono text-micro text-ink-3">investigating</span>
+                          )}
+                          {j.committed && <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>}
+                          {row && <Pct bps={row.returnBps} className="text-num" />}
+                        </div>
+                        {j.declined && <p className="mt-1 text-micro text-pending">{j.declined.reason}</p>}
+                        <EvidenceCalls juror={j} era={c.era} settlementRow={row} />
+                        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-micro text-ink-3">
+                          {j.llm && <span><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
+                          {j.revealed && <span>evidence trail <Evidence cid={j.evidenceCid} /></span>}
+                          {j.commitTx && <TxLink hash={j.commitTx} label="commit tx" />}
+                          {j.revealTx && <TxLink hash={j.revealTx} label="reveal tx" />}
+                        </p>
                       </div>
-                      {j.declined && <p className="mt-1 text-micro text-pending">◌ declined to rule: {j.declined.reason}</p>}
-                      <EvidenceCalls juror={j} era={c.era} settlementRow={settlementRowFor(j.address)} />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
-              )}
-            </Step>
-
-            <Step
-              state={stepState(2)}
-              title="Committed, verdicts hidden"
-              right={<span>commit deadline <Utc value={c.schedule.commitDeadline} /></span>}
-            >
-              {committed.length === 0 ? (
-                <p className="text-micro text-ink-3">{commitMs > 0 ? `Commit window open for ${countdown(commitMs)}.` : 'No commitments.'}</p>
-              ) : (
-                <ul className="flex flex-col gap-1.5">
-                  {committed.map(j => (
-                    <li key={j.address} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-6">
-                      {jurorName(j, audit, true, retired)}
-                      <span className="text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
-                      {j.revealed ? (
-                        <span className="font-mono text-micro text-ink-3">revealed below</span>
-                      ) : noReveal(j) ? (
-                        <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`} title="The reveal window closed at the resolution time without a reveal from this juror.">
-                          {settled ? '✕ did not reveal · slashed' : '○ did not reveal'}
-                        </span>
-                      ) : cancelled ? (
-                        <span className="font-mono text-micro text-ink-3">not revealed · refunded</span>
-                      ) : (
-                        <span className="font-mono text-micro text-pending">◐ hidden until reveal</span>
-                      )}
-                      <TxLink hash={j.commitTx} label="commit tx" />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Step>
-
-            <Step state={stepState(3)} title="Revealed" right={revealed.length > 0 ? <span>{revealed.length} of {committed.length} revealed</span> : undefined}>
-              {revealed.length > 0 && committed.some(noReveal) && (
-                <p className="mb-2 text-micro text-ink-3">
-                  The reveal window closed at the resolution time. {committed.filter(noReveal).length} committed juror{committed.filter(noReveal).length === 1 ? '' : 's'} did not reveal
-                  {settled ? ', so that stake was slashed at settlement.' : '. If the case settles, an unrevealed stake is slashed; if it is cancelled instead, every stake is refunded.'}
-                </p>
-              )}
-              {revealed.length === 0 ? (
-                <p className="text-micro text-ink-3">{committed.length > 0 ? (resolveMs <= 0 ? `The reveal window closed at the resolution time; none of the ${committed.length} committed juror${committed.length === 1 ? '' : 's'} revealed.` : 'Waiting for committed jurors to reveal.') : resolveMs <= 0 ? 'No commitments, so nothing was revealed.' : 'Nothing to reveal yet.'}</p>
-              ) : (
-                <ul className="flex flex-col divide-y divide-line">
-                  {revealed.map(j => (
-                    <li key={j.address} className="py-2 first:pt-0">
-                      <div className="grid grid-cols-[1fr_64px_96px_120px_auto] items-center gap-4">
-                        {jurorName(j, audit, true, retired)}
-                        <RulingWord ruling={j.ruling} />
-                        <span className="text-micro text-ink-3">conf <span className="font-mono text-ink-2">{j.confidenceBps !== undefined ? bpsToPct(j.confidenceBps) : '—'}</span></span>
-                        <span className="text-right text-micro text-ink-3">stake <Hbar tinybar={j.stakeTinybar} className="text-ink-2" /></span>
-                        <TxLink hash={j.revealTx} label="reveal tx" />
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-x-4 text-micro text-ink-3">
-                        <span>evidence <Evidence cid={j.evidenceCid} /></span>
-                        {j.llm && <span><LlmLine llm={j.llm} primary={primaryLlm} /></span>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Step>
-
-            <Step state={c.consensus ? 'done' : stepState(3) === 'cancelled' ? 'cancelled' : 'future'} title="Fast consensus answer">
-              {c.consensus ? (
-                <p className="text-body text-ink-2">
-                  {c.consensus.ruling === 'tie' ? (
-                    <>Tie between {c.consensus.tiedRulings.map((r, i) => <Fragment key={r}>{i > 0 && ' and '}<RulingWord ruling={r} /></Fragment>)}: equal revealed stake on each side, so there is no stake-weighted answer. Each side carries {bpsToPct(c.consensus.stakeWeight)} of revealed stake.</>
-                  ) : (
-                    <><RulingWord ruling={c.consensus.ruling} /> with {c.consensus.confidenceBps != null ? `${bpsToPct(c.consensus.confidenceBps)} stake-weighted confidence` : 'no confidence figure reported'}, carrying {bpsToPct(c.consensus.stakeWeight)} of revealed stake.</>
-                  )}{' '}
-                  Available as soon as jurors reveal, before the outcome is in.
-                </p>
-              ) : (
-                <p className="text-micro text-ink-3">Computed from on-chain Revealed events once at least one juror reveals.</p>
               )}
             </Step>
 
@@ -660,40 +655,37 @@ function CaseView({ c, now }: { c: CourtCaseDetail; now: number }) {
           </div>
 
           <div className="rounded-md border border-line bg-surface">
-            <p className={`${LABEL} border-b border-line px-6 py-3`}>Jurors on this case ({c.jurors.length})</p>
-            {c.jurors.length === 0 ? (
-              <p className="px-6 py-4 text-micro text-ink-3">None yet.</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {c.jurors.map(j => {
-                  const s = c.settlement?.find(r => r.juror.toLowerCase() === j.address.toLowerCase());
-                  const pid = jurorPageId(j.address);
-                  return (
-                    <li key={j.address} className="flex items-center justify-between gap-3 px-6 py-3">
-                      {pid ? <Link to={`/jurors/${pid}`} className="hover:underline">{jurorName(j, audit, false, retired)}</Link> : jurorName(j, audit, true, retired)}
-                      {s ? <Pct bps={s.returnBps} className="text-num" /> : j.revealed ? <RulingWord ruling={j.ruling} className="text-micro" /> : noReveal(j) ? <span className={`font-mono text-micro ${settled ? 'text-slashed' : 'text-ink-3'}`}>{settled ? '✕ no reveal' : '○ did not reveal'}</span> : j.committed ? <span className="font-mono text-micro text-pending">◐ hidden</span> : j.declined ? <span className="font-mono text-micro text-ink-3">declined</span> : <span className="font-mono text-micro text-ink-3">investigating</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          <div className="rounded-md border border-line bg-surface px-6 py-2">
-            <DefList
-              labelWidth="w-28"
-              rows={[
-                ['Commit by', <Utc value={c.schedule.commitDeadline} />],
-                ['Resolves', <Utc value={c.schedule.resolutionTime} />],
-                ['Params', c.params ? <code className="text-micro text-ink-2">{JSON.stringify(c.params)}</code> : <span className="text-ink-3">none</span>],
-                ['Ledger topic', c.hcs.ledgerTopic ? <TopicLink topicId={c.hcs.ledgerTopic} /> : <span className="text-ink-3">not configured</span>],
-              ]}
-            />
+            <p className={`${LABEL} border-b border-line px-6 py-3`}>How this resolves</p>
+            <div className="px-6 py-2">
+              <DefList
+                labelWidth="w-28"
+                rows={[
+                  ['Source', <span className="text-ink-2">{c.caseType ? (RESOLUTION_SOURCE[c.caseType] ?? c.caseType) : 'unknown case type'}</span>],
+                  ['Params', c.params ? <code className="text-micro text-ink-2">{JSON.stringify(c.params)}</code> : <span className="text-ink-3">none</span>],
+                  ['Commit by', <Utc value={c.schedule.commitDeadline} />],
+                  ['Resolves', <Utc value={c.schedule.resolutionTime} />],
+                  ['Reported by', <span className="text-ink-2">the operator, via the public resolution script anyone can re-run</span>],
+                ]}
+              />
+            </div>
           </div>
         </aside>
       </div>
 
       {c.settlement && c.settlement.length > 0 && <SettlementTable rows={c.settlement} cancelled={cancelled} era={c.era} audit={audit} retired={retired} />}
+      <section className="rounded-md border border-line bg-surface px-6 py-4">
+        <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-micro text-ink-3">
+          <span className={LABEL}>On-chain proof</span>
+          <span>opened by <AccountLink id={c.opener} /></span>
+          <span>open tx <TxLink hash={c.openTx} /></span>
+          {c.hcs.verdictTopic ? <span>verdict log <TopicLink topicId={c.hcs.verdictTopic} /></span> : <span>verdict log: HCS topic not configured on this server</span>}
+          {c.hcs.ledgerTopic ? <span>Court ledger <TopicLink topicId={c.hcs.ledgerTopic} /></span> : <span>Court ledger: not configured</span>}
+          <button type="button" onClick={() => setRaw(r => !r)} className="ml-auto underline decoration-dotted underline-offset-2 hover:text-ink">{raw ? 'Hide raw JSON' : 'Raw JSON'}</button>
+        </p>
+        {raw && (
+          <pre className="scroll-thin mt-3 max-h-80 overflow-auto rounded-md border border-line bg-canvas p-4 font-mono text-[12px] leading-5 text-ink-2">{JSON.stringify(c, null, 2)}</pre>
+        )}
+      </section>
       {c.status === 'settled' && !c.settlement && (
         <div className="rounded-md border border-line bg-surface px-6 py-5">
           <p className="font-serif text-h3 text-ink">Settled, but the per-juror rows are not in the scanned window</p>
