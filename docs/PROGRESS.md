@@ -1,16 +1,18 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 14:25 IST
+Updated: 2026-12-06 14:40 IST
 
 ## Next up
-**KEYS LANDED (14:05 IST, set by an interactive session, not the autopilot).** `backend/.env` now has OPERATOR_PRIVATE_KEY (verified = on-chain operator), SEPOLIA_RPC_URL, OpenRouter/Groq/Gemini, NEWSDATA, FIRECRAWL, and DATABASE_URL → Render Postgres (migrated). ALREADY DONE, do not repeat: `bootstrap.js` (Court 0.0.11759453, ledger topic 0.0.11759454, verdict topic 0.0.11759456) and `fleet.js ens-recover` (nyaya.eth + juror-a/b/c re-registered to 2027-12-06). Evidence: docs/TESTNET-EVIDENCE.md last section.
-Still empty: JUROR_*_PK / *_HOT_PK (asked Abinav whether he has the ETHOnline juror keys; if none by 14:45 IST, run `fleet.js plan` then retire + spawn), AGENT_/OPERATOR_PINATA_JWT, GITHUB_TOKEN.
-Next: restart backend → wait for juror keys decision → first real Court case via hire-nyaya.js (runbook §0a) → record evidence. Bloxchain cut can be reconsidered now that Sepolia keys exist (deadline was 15:00).
-(iteration 88, 14:25 IST Dec 6 — keys STILL EMPTY; human back ~17:30)
-1. E2E pass #3 (fresh e2e-tester, pre-freeze) → docs/e2e/2026-12-06-1430/ → fix journey blockers.
-2. Before 17:00 freeze: STATUS.md final, DEMO-RUNBOOK (case IDs stay [fill after keys] unless keys land), README evidence check.
-3. If keys land: `node backend/scripts/bootstrap.js` → fleet ens-recover → fleet plan → first case (runbook §0a), record evidence.
+(iteration 88, ~14:40 IST Dec 6 — KEYS LANDED ~14:05)
+1. Watch cases 11 + 12 through reveal → outcome → settle → ENS relay (runner, automatic). Record settle txs in TESTNET-EVIDENCE.
+2. Commit fleet activateHot fix (fresh reviewer running) and frontend E2E #3 fixes (builder running → reviewer → smoke → commit).
+3. Restart backend once both commits land; run a case scheduled to settle ~18:30–19:30 IST for the recording (COURT_COMMIT_WINDOW_SEC / COURT_RESOLUTION_DELAY_SEC); fill DEMO-RUNBOOK case IDs.
+4. README: replace "pending keys" limitations with real evidence; E2E pass #4 (post-keys) before 17:00 freeze.
 
 ## Done (task — commit hash — evidence link)
+- Keys landed ~14:05 IST: Court 0.0.11759453 + HCS topics 0.0.11759454/0.0.11759456 + nyaya.eth renewed to 2027-12-06 (human ran bootstrap + ens-recover; evidence 3037607).
+- Fleet turnover: skeptic/pragmatist/maverick retired (keys unavailable), juror-4/5/6.nyaya.eth spawned on probation, ERC-8004 ids 11991-11993 — 38b494c, evidence a8efdba.
+- First x402-hired Court cases: #11 (evidence calls failed: hollow hot wallets, honestly recorded) and #12 (real x402 evidence payments via Blocky402) — a8efdba. Payer = builder-funded test payer 0.0.11759750 (NOT outside revenue).
+- Hollow hot wallets completed (HIP-583) + spawn activateHot step (uncommitted, in review).
 - E2E #2 frontend fixes — 8e9d882 (fresh reviewer APPROVE) + follow-ups be01a0f (awaiting_outcome stage in 24h GRACE_PERIOD, safe curl snippet, exact sell max, audit-pending badge).
 - backend/scripts/bootstrap.js (operator audit vs Resolver/Treasury operator(), Court account via AccountCreateTransaction ECDSA+alias, HCS topics) — be01a0f. Reviewed (child-env dotenv bug found + fixed). Not run: no operator key.
 - Bloxchain cut documented — ce5ff80.
@@ -42,6 +44,8 @@ Next: restart backend → wait for juror keys decision → first real Court case
 - (see Next up)
 
 ## Decisions (decision — why)
+- Spawn funding main 10 / hot 5 / treasury 10 HBAR (AUTOPILOT says 'roughly' 20/10) — operator had 168 HBAR; Hedera gas per commit/reveal is far below 1 HBAR, and case bounties/operator gas need the rest.
+- Builder-funded test payer 0.0.11759750 (6 HBAR from operator) for our own hires; labelled as such in WALLETS.md, evidence and README — never counted as outside revenue.
 - Case stage 'awaiting_outcome' for [resolutionTime, +24h) on non-pre-event cases; 'stalled' only after the contract's GRACE_PERIOD (when cancel() opens) or for pre-event cases — mirrors NyayaResolver exactly.
 - Bootstrap creates the Court with AccountCreateTransaction (ECDSA key + EVM alias) rather than an EVM transfer — a transfer makes a hollow account with no key on the mirror node, which courtSigner.verifyKeyMatchesAccount would reject.
 - Pre-event cases (#1–#10) labelled 'ETHOnline 2026 (prior work)' via era flag instead of excluded — their returns are the contract's own returnBps (share prices depend on it); disclose rather than recompute.
