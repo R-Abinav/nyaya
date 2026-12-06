@@ -87,18 +87,18 @@ Status is stated honestly. "Pending" means the code exists but the testnet evide
 
 ### Hedera (Most Profitable Agent, Smartest DeFi Agent, Built on Hedera Continuity)
 
-- Court agent with its own Hedera account that earns fees and pays bounties: code in `backend/src/services/court/`. Evidence: pending (Court account not yet created).
-- Revenue and cost ledger on HCS, viewable on HashScan: `court/ledger.js`, `court/hcs.js`, `backend/scripts/createTopics.js`, `/ledger` page. Evidence: pending (topics not yet created).
-- Revenue from a non-builder account: `backend/scripts/hire-nyaya.js`. Evidence: pending.
+- Court agent with its own Hedera account that earns fees and pays bounties: code in `backend/src/services/court/`. Evidence: Court account [`0.0.11759453`](https://hashscan.io/testnet/account/0.0.11759453), cases #11 and #12 opened by it after x402 payment (see TESTNET-EVIDENCE).
+- Revenue and cost ledger on HCS, viewable on HashScan: `court/ledger.js`, `court/hcs.js`, `backend/scripts/createTopics.js`, `/ledger` page. Evidence: ledger topic [`0.0.11759454`](https://hashscan.io/testnet/topic/0.0.11759454) (revenue + bounty entries for cases #11, #12).
+- Revenue from a non-builder account: `backend/scripts/hire-nyaya.js`. Evidence so far is from our own **builder-funded test payer** `0.0.11759750` (not outside revenue); an outside payer is still pending.
 - Agent decides and executes on-chain (stake, commit, reveal) and pays for its own data via x402. Evidence from ETHOnline: a real Blocky402 settlement `0.0.7162784-1789296882-538440245` and a full settled case (see "Real x402 payment via Blocky402" and "The first full case" in the evidence file). Evidence for x402 across every tool: pending.
-- Multiple competing agents and a decision audit trail on HCS (verdict log). Evidence: pending.
+- Multiple competing agents and a decision audit trail on HCS (verdict log). Evidence: verdict topic [`0.0.11759456`](https://hashscan.io/testnet/topic/0.0.11759456) (fleet events #1–#6, case verdicts); case #12 jurors paid for evidence over x402 with different call counts.
 - Continuity: HCS is a new Hedera service for this project. The before/after table and compare link are above.
 
 ### ENS (Best Integration of AI Agents with ENSv2)
 
 - Juror subnames under `nyaya.eth` with Enhanced Access Control, proven at ETHOnline (Step 10 and Step 12 of the evidence file).
 - New: fleet retire/spawn writes `status` and strategy records, plus ENSIP-26 `agent-context` and `agent-endpoint[web]`, ENSIP-25 `agent-registration[<registry>][<agentId>]` linking the ERC-8004 IdentityRegistry on Sepolia (`0x8004A818BFB912233c491871b3d84c89A494BD9e`), and ENSIP-31 `payment-preference` (only where the resolver supports ENSIP-24 data records). Code: `backend/src/services/fleet/ens.js`. Key choices: `docs/P1-RESEARCH.md`.
-- **Blocker:** `nyaya.eth` expired on Sepolia on 2026-10-10, and the juror subnames no longer resolve. The fleet code checks parent expiry on-chain and refuses to write while it is expired. Renewal is pending.
+- `nyaya.eth` had expired on Sepolia (2026-10-10); it was re-registered on Dec 6 (now expires 2027-12-06) and the juror subnames re-created. New jurors `juror-4/5/6.nyaya.eth` carry ENSIP-25/26 records and ERC-8004 identities (agentIds 11991–11993).
 - Live demo link: pending.
 
 ### ParticleCS / Bloxchain (Best Governed Agentic App)
@@ -166,9 +166,8 @@ Contract addresses are read at runtime from `packages/contracts/deployments/hede
 - **Free-tier LLMs get rate-limited.** If every provider in the chain fails, the juror declines to rule and the reason is logged. Court intake returns 503 `llm_unavailable`. No response is ever faked.
 - **Three case types only:** `rocket-launch`, `flight-delay`, `github-stars`.
 - **Testnet only** (Hedera testnet, Sepolia).
-- **Pending keys and on-chain evidence.** At the time of writing, the operator, Court, juror and LLM keys are not yet set. Until they are, the Court account, HCS topics, an outside-payer case, a runner-settled case, fleet retire/spawn, ENS records have code but no testnet evidence. (Bloxchain was cut, see below.) Each is marked pending above.
-- **`nyaya.eth` expired on Sepolia** (2026-10-10). The juror subnames do not resolve until the name is renewed.
-- **Juror fleet: code done, writes pending keys.** `node backend/scripts/fleet.js audit|retire|spawn|ens-recover|evaluate` plus read-only `GET /fleet`, `/fleet/evolution`, `/fleet/audit`. The audit reads live chain today. Retire/spawn need the operator key (ENS records, HCS events, funding). New jurors stay on probation (no share token) until 3 graded cases. Run fleet CLI writes while the backend relay is idle: both sign Sepolia txs with the operator key and don't share a nonce lock (the relay recovers from a clash, but it costs a retry).
+- **Keys arrived late (Dec 6, ~14:05 IST).** Before that, every Court/fleet path ran only up to its honest "not configured" error. The first x402-hired cases are #11 and #12; both were paid by our own builder-funded test payer, not an outside party. **Case #11's evidence calls all failed** (the new jurors' hot wallets were hollow Hedera accounts that couldn't sign x402 transfers); the withdrawals for them are real spend and stay on the record. Fixed for #12 onward.
+- **Juror fleet: live.** The three ETHOnline jurors were retired ("keys unavailable") and juror-4/5/6 spawned on Dec 6. `node backend/scripts/fleet.js audit|retire|spawn|ens-recover|evaluate` plus read-only `GET /fleet`, `/fleet/evolution`, `/fleet/audit`. The audit reads live chain today. Retire/spawn need the operator key (ENS records, HCS events, funding). New jurors stay on probation (no share token) until 3 graded cases. Run fleet CLI writes while the backend relay is idle: both sign Sepolia txs with the operator key and don't share a nonce lock (the relay recovers from a clash, but it costs a retry).
 - **Bloxchain: cut (plan cut rule, 3 pm IST Dec 6). Scripts written, never run.** `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in `packages/contracts`. `GET /fleet/governance` reports `deployed: false` until real txs exist; it re-checks every recorded receipt on Sepolia.
 - **A crash mid-investigation can pay for evidence twice.** If the backend dies after a juror's x402 calls but before its decision is saved, the next attempt buys that evidence again (capped by `RUNNER_MAX_INVESTIGATION_ATTEMPTS`, default 2). The duplicate spend is real and shows on the ledger.
 - **Reverting writes are parked, not retried blindly.** Resolver writes are preflighted (`staticCall`); a revert parks the step with the decoded reason for `RUNNER_OPERATOR_PREFLIGHT_RETRY_SEC` (default 600 s). Sepolia relays park while `nyaya.eth` is expired.
