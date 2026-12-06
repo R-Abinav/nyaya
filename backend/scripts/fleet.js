@@ -14,7 +14,7 @@
 const fleet = require('../src/services/fleet');
 
 const HASH = /^0x[0-9a-fA-F]{64}$/;
-const SEPOLIA_KEYS = /^(ens|eac|erc8004|subname|records|renew|commit|register|mockUsdc|setSubregistry|setResolver|parent|profile|strategy)/;
+const SEPOLIA_KEYS = /^(ens|eac|erc8004|subname|records|renew|commit|register(?!Juror)|mockUsdc|setSubregistry|setResolver|parent|profile|strategy)/;
 
 function line(s = '') {
   process.stdout.write(`${s}\n`);
