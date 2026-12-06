@@ -12,9 +12,9 @@
       "hotWalletPrivateKeyEnv": "JUROR_SKEPTIC_HOT_PK",
       "generation": 0,
       "parent": null,
-      "status": "active",
-      "retiredReason": null,
-      "retiredAt": null,
+      "status": "retired",
+      "retiredReason": "keys unavailable",
+      "retiredAt": "2026-12-06T08:51:25.918Z",
       "shareToken": "0x5cCdEAdc7859cB6AB9d5a8bB763ce9Ac3dB1D86c",
       "erc8004AgentId": null,
       "strategy": {
@@ -37,8 +37,17 @@
           },
           "records": "0xaa13c306555694367e0245f3899618fb63e06c76838cd9538c9b55993d751792",
           "at": "2026-12-06T08:38:04.544Z"
+        },
+        "ensStatus:retired": "0x84e78a061749ca1f90e0da30953be3e16e8a97acb5aad12b9a1a32add5e873bd"
+      },
+      "statusHistory": [
+        {
+          "from": "active",
+          "to": "retired",
+          "at": "2026-12-06T08:51:25.917Z",
+          "reason": "keys unavailable"
         }
-      }
+      ]
     },
     {
       "id": "pragmatist",
@@ -50,9 +59,9 @@
       "hotWalletPrivateKeyEnv": "JUROR_PRAGMATIST_HOT_PK",
       "generation": 0,
       "parent": null,
-      "status": "active",
-      "retiredReason": null,
-      "retiredAt": null,
+      "status": "retired",
+      "retiredReason": "keys unavailable",
+      "retiredAt": "2026-12-06T08:51:57.560Z",
       "shareToken": "0xeDF4778167c44828C21E8806591D6307758795c2",
       "erc8004AgentId": null,
       "strategy": {
@@ -74,8 +83,17 @@
           },
           "records": "0x973c1120cc7edb4f03f83441935dd1bc4a6d9ccf9927c4da9a6413be5ad94149",
           "at": "2026-12-06T08:38:50.613Z"
+        },
+        "ensStatus:retired": "0xa874eb626caa22ca55a5ab7914d56e3ee72281d252a20aa14843372b2588b8c9"
+      },
+      "statusHistory": [
+        {
+          "from": "active",
+          "to": "retired",
+          "at": "2026-12-06T08:51:57.559Z",
+          "reason": "keys unavailable"
         }
-      }
+      ]
     },
     {
       "id": "maverick",
@@ -87,9 +105,9 @@
       "hotWalletPrivateKeyEnv": "JUROR_MAVERICK_HOT_PK",
       "generation": 0,
       "parent": null,
-      "status": "active",
-      "retiredReason": null,
-      "retiredAt": null,
+      "status": "retired",
+      "retiredReason": "keys unavailable",
+      "retiredAt": "2026-12-06T08:52:06.441Z",
       "shareToken": "0xF0fa0bd5CB4a5467af1C9e05ce7a09f1653c0CB3",
       "erc8004AgentId": null,
       "strategy": {
@@ -111,8 +129,392 @@
           },
           "records": "0x9426dc96c84d09c5cbd3a0b7f0d056dbd3b17c81e0e913f84e0076d46065f61c",
           "at": "2026-12-06T08:39:37.368Z"
+        },
+        "ensStatus:retired": "0xc12390819c713e58070c154febc26757288a38bd280444d9f12ddadb0bcafabc"
+      },
+      "statusHistory": [
+        {
+          "from": "active",
+          "to": "retired",
+          "at": "2026-12-06T08:52:06.440Z",
+          "reason": "keys unavailable"
         }
-      }
+      ]
+    },
+    {
+      "id": "juror-4",
+      "name": "The Skeptic · gen 1",
+      "ensName": "juror-4.nyaya.eth",
+      "address": "0xDaB0Fbe4567C2e2d4676191E2aDd2F1a4eE5AA92",
+      "hotWallet": "0xFfaf8176BCb37727B4c7e074C890eaf9fdA4D1E1",
+      "privateKeyEnv": "JUROR_4_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_4_HOT_PK",
+      "generation": 1,
+      "parent": "juror-a.nyaya.eth",
+      "parentId": "skeptic",
+      "status": "probation",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": null,
+      "erc8004AgentId": "11991",
+      "strategy": {
+        "evidenceBudgetTinybar": "4617606",
+        "confidenceCeilingBps": 9599,
+        "preferredTools": [
+          "get_flight_status",
+          "get_repo_stars",
+          "search_news",
+          "get_weather"
+        ],
+        "persona": "skeptic"
+      },
+      "mutation": {
+        "from": "skeptic",
+        "evidenceBudgetTinybar": [
+          "4000000",
+          "4617606"
+        ],
+        "confidenceCeilingBps": [
+          9500,
+          9599
+        ],
+        "toolsDropped": [
+          "get_launch_status"
+        ],
+        "toolsAdded": [
+          "get_weather"
+        ],
+        "overridden": []
+      },
+      "spawnStartedAt": "2026-12-06T08:52:23.431Z",
+      "spawnSteps": {
+        "fundMain": {
+          "done": true,
+          "at": "2026-12-06T08:52:32.984Z",
+          "tx": "0x7a233073e37cb7747826956ace5de2ba4d2fa8bf8700aeeb9e51acb7945326d4",
+          "note": null
+        },
+        "fundHot": {
+          "done": true,
+          "at": "2026-12-06T08:52:38.733Z",
+          "tx": "0xea36894544a3ada45f19d3baa1b50be9e9b01f1a2bc2b9210a7f6bdea37dc41d",
+          "note": null
+        },
+        "registerJuror": {
+          "done": true,
+          "at": "2026-12-06T08:52:46.460Z",
+          "tx": "0x31387d839537502486c4c56dda22168bb78d3b84ba60d8bc5e12879e9f764a9a",
+          "note": null
+        },
+        "fundTreasury": {
+          "done": true,
+          "at": "2026-12-06T08:52:54.779Z",
+          "tx": "0x8960a384b7194f56be6e23b6f8db446984bc4e40aa84f4f5990244e19a142b95",
+          "note": null
+        },
+        "ensSubname": {
+          "done": true,
+          "at": "2026-12-06T08:53:04.765Z",
+          "tx": "0x0cc1c0b81734b2627a2b39371e26a21c31556ec5b8f744a2fa5562651eb91c7c",
+          "note": "register"
+        },
+        "eac": {
+          "done": true,
+          "at": "2026-12-06T08:53:28.319Z",
+          "tx": null,
+          "note": "see txs.eac"
+        },
+        "erc8004": {
+          "done": true,
+          "at": "2026-12-06T08:53:38.007Z",
+          "tx": "0xe09b1497f6f086aba0a7fcf18d2c1790a3a926b6813972371f1f77a28d6a3438",
+          "note": null
+        },
+        "ensRecords": {
+          "done": true,
+          "at": "2026-12-06T08:53:51.988Z",
+          "tx": "0x2d3088a7255843f7d3716e67bd5d7b99e952ecf8b63955e8eba430dbe17d2a46",
+          "note": "operator 0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59 lacks ROLE_SET_DATA on PermissionedResolver 0xa8B68dE34484752B6BbA123d53A3445cB79b79a7 (its root bitmap from DeploySepolia.s.sol has no SET_DATA), so the ENSIP-24 data record was not written"
+        }
+      },
+      "statusHistory": [
+        {
+          "from": null,
+          "to": "spawning",
+          "at": "2026-12-06T08:52:23.431Z",
+          "reason": "mutated from skeptic"
+        },
+        {
+          "from": "spawning",
+          "to": "probation",
+          "at": "2026-12-06T08:53:51.989Z",
+          "reason": "spawned from skeptic; probation until 3 graded cases"
+        }
+      ],
+      "txs": {
+        "fundMain": "0x7a233073e37cb7747826956ace5de2ba4d2fa8bf8700aeeb9e51acb7945326d4",
+        "fundHot": "0xea36894544a3ada45f19d3baa1b50be9e9b01f1a2bc2b9210a7f6bdea37dc41d",
+        "registerJuror": "0x31387d839537502486c4c56dda22168bb78d3b84ba60d8bc5e12879e9f764a9a",
+        "fundTreasury": "0x8960a384b7194f56be6e23b6f8db446984bc4e40aa84f4f5990244e19a142b95",
+        "ensSubname": "0x0cc1c0b81734b2627a2b39371e26a21c31556ec5b8f744a2fa5562651eb91c7c",
+        "eac": {
+          "profile": "0x2cff3c3c6353ae2f220cbb147d7e84457c037788d18b697376673fd2970b9e7b",
+          "strategy": "0xf1211060800dfcf50526589bd86a39267bf1a192ebfc6cdf4196742b5a069288"
+        },
+        "erc8004": "0xe09b1497f6f086aba0a7fcf18d2c1790a3a926b6813972371f1f77a28d6a3438",
+        "ensRecords": "0x2d3088a7255843f7d3716e67bd5d7b99e952ecf8b63955e8eba430dbe17d2a46"
+      },
+      "ensTokenId": "24363611498228383225075623239178146212003253651251272684160692202889380102144",
+      "ensExpiry": "1828082232",
+      "spawnedAt": "2026-12-06T08:53:51.990Z"
+    },
+    {
+      "id": "juror-5",
+      "name": "The Pragmatist · gen 1",
+      "ensName": "juror-5.nyaya.eth",
+      "address": "0xc48f1Af9818c8942E4eaC2482395eC903e1A2F59",
+      "hotWallet": "0xB5B67b83aAf6f9046B00ba6327BE565753578f5e",
+      "privateKeyEnv": "JUROR_5_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_5_HOT_PK",
+      "generation": 1,
+      "parent": "juror-b.nyaya.eth",
+      "parentId": "pragmatist",
+      "status": "probation",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": null,
+      "erc8004AgentId": "11992",
+      "strategy": {
+        "evidenceBudgetTinybar": "3714438",
+        "confidenceCeilingBps": 8881,
+        "preferredTools": [
+          "get_launch_status",
+          "get_flight_status"
+        ],
+        "persona": "pragmatist"
+      },
+      "mutation": {
+        "from": "pragmatist",
+        "evidenceBudgetTinybar": [
+          "3000000",
+          "3714438"
+        ],
+        "confidenceCeilingBps": [
+          9000,
+          8881
+        ],
+        "toolsDropped": [
+          "get_repo_stars"
+        ],
+        "toolsAdded": [],
+        "overridden": []
+      },
+      "spawnStartedAt": "2026-12-06T08:54:01.573Z",
+      "spawnSteps": {
+        "fundMain": {
+          "done": true,
+          "at": "2026-12-06T08:54:08.480Z",
+          "tx": "0x4044f9d81aec8b3ccfe8b6e5313ca6dabc6ad62bec0a31c0952c576d0d7284e1",
+          "note": null
+        },
+        "fundHot": {
+          "done": true,
+          "at": "2026-12-06T08:54:19.780Z",
+          "tx": "0xe40f9049fc4dacfefdad7f610a5855a7515f8809ef639cdbcb02b5a6b770d5ea",
+          "note": null
+        },
+        "registerJuror": {
+          "done": true,
+          "at": "2026-12-06T08:54:28.448Z",
+          "tx": "0x19f3449fdc2f69142e56c5e507f71cbaf2cac841d6bc9d30503f74df9fcee97b",
+          "note": null
+        },
+        "fundTreasury": {
+          "done": true,
+          "at": "2026-12-06T08:54:37.387Z",
+          "tx": "0x0706a1e752b627f65e007d55f09559e6e3e443929ebd5474ae7024ee93a78030",
+          "note": null
+        },
+        "ensSubname": {
+          "done": true,
+          "at": "2026-12-06T08:54:51.044Z",
+          "tx": "0xa07ab426acadf82c82ef8ac3e95bf860c9fb4856b8b036eddf06247783e5d99e",
+          "note": "register"
+        },
+        "eac": {
+          "done": true,
+          "at": "2026-12-06T08:55:17.911Z",
+          "tx": null,
+          "note": "see txs.eac"
+        },
+        "erc8004": {
+          "done": true,
+          "at": "2026-12-06T08:55:27.285Z",
+          "tx": "0x1b88c675b12ebefe6be5ed03c8d4eb02872c9e7f6128021bee5bf31eb74676b6",
+          "note": null
+        },
+        "ensRecords": {
+          "done": true,
+          "at": "2026-12-06T08:55:40.815Z",
+          "tx": "0x971de0308ed8d3dbaad9179da14dab456e2943761b51576dc3903343bc137761",
+          "note": "operator 0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59 lacks ROLE_SET_DATA on PermissionedResolver 0xa8B68dE34484752B6BbA123d53A3445cB79b79a7 (its root bitmap from DeploySepolia.s.sol has no SET_DATA), so the ENSIP-24 data record was not written"
+        }
+      },
+      "statusHistory": [
+        {
+          "from": null,
+          "to": "spawning",
+          "at": "2026-12-06T08:54:01.573Z",
+          "reason": "mutated from pragmatist"
+        },
+        {
+          "from": "spawning",
+          "to": "probation",
+          "at": "2026-12-06T08:55:40.818Z",
+          "reason": "spawned from pragmatist; probation until 3 graded cases"
+        }
+      ],
+      "txs": {
+        "fundMain": "0x4044f9d81aec8b3ccfe8b6e5313ca6dabc6ad62bec0a31c0952c576d0d7284e1",
+        "fundHot": "0xe40f9049fc4dacfefdad7f610a5855a7515f8809ef639cdbcb02b5a6b770d5ea",
+        "registerJuror": "0x19f3449fdc2f69142e56c5e507f71cbaf2cac841d6bc9d30503f74df9fcee97b",
+        "fundTreasury": "0x0706a1e752b627f65e007d55f09559e6e3e443929ebd5474ae7024ee93a78030",
+        "ensSubname": "0xa07ab426acadf82c82ef8ac3e95bf860c9fb4856b8b036eddf06247783e5d99e",
+        "eac": {
+          "profile": "0x5f30f778b998aed76408144a7fe94b028669b49ebe7de8da55b5b1d338760b69",
+          "strategy": "0xff0fb766c0d3164821f3c33823bada3302f7a64c739c5164a7c49e31d1ecb859"
+        },
+        "erc8004": "0x1b88c675b12ebefe6be5ed03c8d4eb02872c9e7f6128021bee5bf31eb74676b6",
+        "ensRecords": "0x971de0308ed8d3dbaad9179da14dab456e2943761b51576dc3903343bc137761"
+      },
+      "ensTokenId": "3656244989119058442778191201566229216634081572489627336647352806249991241728",
+      "ensExpiry": "1828082232",
+      "spawnedAt": "2026-12-06T08:55:40.818Z"
+    },
+    {
+      "id": "juror-6",
+      "name": "The Maverick · gen 1",
+      "ensName": "juror-6.nyaya.eth",
+      "address": "0xF42317C36F1d9cB1D03Be829707815738e4d53eC",
+      "hotWallet": "0x027C3Aee1289E1e5C3bF3619FfD33A3061666b05",
+      "privateKeyEnv": "JUROR_6_PK",
+      "hotWalletPrivateKeyEnv": "JUROR_6_HOT_PK",
+      "generation": 1,
+      "parent": "juror-c.nyaya.eth",
+      "parentId": "maverick",
+      "status": "probation",
+      "retiredReason": null,
+      "retiredAt": null,
+      "shareToken": null,
+      "erc8004AgentId": "11993",
+      "strategy": {
+        "evidenceBudgetTinybar": "2032278",
+        "confidenceCeilingBps": 9733,
+        "preferredTools": [
+          "search_news",
+          "get_repo_activity",
+          "get_launch_pad_history",
+          "get_repo_stars"
+        ],
+        "persona": "maverick"
+      },
+      "mutation": {
+        "from": "maverick",
+        "evidenceBudgetTinybar": [
+          "2000000",
+          "2032278"
+        ],
+        "confidenceCeilingBps": [
+          9900,
+          9733
+        ],
+        "toolsDropped": [],
+        "toolsAdded": [
+          "get_repo_stars"
+        ],
+        "overridden": []
+      },
+      "spawnStartedAt": "2026-12-06T08:55:46.177Z",
+      "spawnSteps": {
+        "fundMain": {
+          "done": true,
+          "at": "2026-12-06T08:55:56.116Z",
+          "tx": "0x771601eed526b30cfe377964e2696df281469d14599522abfc3d5bfc88a96f82",
+          "note": null
+        },
+        "fundHot": {
+          "done": true,
+          "at": "2026-12-06T08:56:07.301Z",
+          "tx": "0x0aa3e330b0b38be449fd9b5002a6a4b89bde34fdd86be89619078653fcbf52a6",
+          "note": null
+        },
+        "registerJuror": {
+          "done": true,
+          "at": "2026-12-06T08:56:15.187Z",
+          "tx": "0x8c5dcda40db43fc8a460b869aac99496a50a1f7d92cb8be2b40be40f5c0ec294",
+          "note": null
+        },
+        "fundTreasury": {
+          "done": true,
+          "at": "2026-12-06T08:56:23.551Z",
+          "tx": "0xddc93794400196197df3b183296b6a214c48b67ee6b71e2b938f31e2c42abcab",
+          "note": null
+        },
+        "ensSubname": {
+          "done": true,
+          "at": "2026-12-06T08:56:37.393Z",
+          "tx": "0x37e76fdee5589c0deaa8ce22f7bd7ee2494b23ce42cdaa7a16d50b6686d4e7a7",
+          "note": "register"
+        },
+        "eac": {
+          "done": true,
+          "at": "2026-12-06T08:57:04.244Z",
+          "tx": null,
+          "note": "see txs.eac"
+        },
+        "erc8004": {
+          "done": true,
+          "at": "2026-12-06T08:57:13.664Z",
+          "tx": "0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a",
+          "note": null
+        },
+        "ensRecords": {
+          "done": true,
+          "at": "2026-12-06T08:57:27.261Z",
+          "tx": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11",
+          "note": "operator 0xbaeE5F07C834F3d6e04beA62db4f305EE4151a59 lacks ROLE_SET_DATA on PermissionedResolver 0xa8B68dE34484752B6BbA123d53A3445cB79b79a7 (its root bitmap from DeploySepolia.s.sol has no SET_DATA), so the ENSIP-24 data record was not written"
+        }
+      },
+      "statusHistory": [
+        {
+          "from": null,
+          "to": "spawning",
+          "at": "2026-12-06T08:55:46.177Z",
+          "reason": "mutated from maverick"
+        },
+        {
+          "from": "spawning",
+          "to": "probation",
+          "at": "2026-12-06T08:57:27.262Z",
+          "reason": "spawned from maverick; probation until 3 graded cases"
+        }
+      ],
+      "txs": {
+        "fundMain": "0x771601eed526b30cfe377964e2696df281469d14599522abfc3d5bfc88a96f82",
+        "fundHot": "0x0aa3e330b0b38be449fd9b5002a6a4b89bde34fdd86be89619078653fcbf52a6",
+        "registerJuror": "0x8c5dcda40db43fc8a460b869aac99496a50a1f7d92cb8be2b40be40f5c0ec294",
+        "fundTreasury": "0xddc93794400196197df3b183296b6a214c48b67ee6b71e2b938f31e2c42abcab",
+        "ensSubname": "0x37e76fdee5589c0deaa8ce22f7bd7ee2494b23ce42cdaa7a16d50b6686d4e7a7",
+        "eac": {
+          "profile": "0x585ce04de958e8ff7239e7a0e05fadf4be6e9792a46e79bb224b9403536f6f04",
+          "strategy": "0x857aa388fefecba6c68bd70a49c935a5b18f4fb2015d91e6bf798666ce113fe0"
+        },
+        "erc8004": "0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a",
+        "ensRecords": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11"
+      },
+      "ensTokenId": "7927138162407031397637710704490708862638326797191622361803840029041769840640",
+      "ensExpiry": "1828082232",
+      "spawnedAt": "2026-12-06T08:57:27.262Z"
     }
   ],
   "evolutionLog": [
@@ -155,6 +557,228 @@
         }
       },
       "errors": []
+    },
+    {
+      "at": "2026-12-06T08:51:54.045Z",
+      "type": "retire",
+      "juror": "skeptic",
+      "ensName": "juror-a.nyaya.eth",
+      "reason": "keys unavailable",
+      "caseId": null,
+      "metrics": null,
+      "txs": {
+        "ensStatus": "0x84e78a061749ca1f90e0da30953be3e16e8a97acb5aad12b9a1a32add5e873bd"
+      },
+      "ensError": null,
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "1",
+        "consensusTimestamp": "1796547112.906849831",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/1"
+      }
+    },
+    {
+      "at": "2026-12-06T08:52:06.201Z",
+      "type": "retire",
+      "juror": "pragmatist",
+      "ensName": "juror-b.nyaya.eth",
+      "reason": "keys unavailable",
+      "caseId": null,
+      "metrics": null,
+      "txs": {
+        "ensStatus": "0xa874eb626caa22ca55a5ab7914d56e3ee72281d252a20aa14843372b2588b8c9"
+      },
+      "ensError": null,
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "2",
+        "consensusTimestamp": "1796547124.307246104",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/2"
+      }
+    },
+    {
+      "at": "2026-12-06T08:52:17.981Z",
+      "type": "retire",
+      "juror": "maverick",
+      "ensName": "juror-c.nyaya.eth",
+      "reason": "keys unavailable",
+      "caseId": null,
+      "metrics": null,
+      "txs": {
+        "ensStatus": "0xc12390819c713e58070c154febc26757288a38bd280444d9f12ddadb0bcafabc"
+      },
+      "ensError": null,
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "3",
+        "consensusTimestamp": "1796547137.027052104",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/3"
+      }
+    },
+    {
+      "at": "2026-12-06T08:53:53.894Z",
+      "type": "spawn",
+      "juror": "juror-4",
+      "ensName": "juror-4.nyaya.eth",
+      "parent": "juror-a.nyaya.eth",
+      "reason": "mutated from juror-a.nyaya.eth",
+      "caseId": null,
+      "mutation": {
+        "from": "skeptic",
+        "evidenceBudgetTinybar": [
+          "4000000",
+          "4617606"
+        ],
+        "confidenceCeilingBps": [
+          9500,
+          9599
+        ],
+        "toolsDropped": [
+          "get_launch_status"
+        ],
+        "toolsAdded": [
+          "get_weather"
+        ],
+        "overridden": []
+      },
+      "strategy": {
+        "evidenceBudgetTinybar": "4617606",
+        "confidenceCeilingBps": 9599,
+        "preferredTools": [
+          "get_flight_status",
+          "get_repo_stars",
+          "search_news",
+          "get_weather"
+        ],
+        "persona": "skeptic"
+      },
+      "txs": {
+        "fundMain": "0x7a233073e37cb7747826956ace5de2ba4d2fa8bf8700aeeb9e51acb7945326d4",
+        "fundHot": "0xea36894544a3ada45f19d3baa1b50be9e9b01f1a2bc2b9210a7f6bdea37dc41d",
+        "registerJuror": "0x31387d839537502486c4c56dda22168bb78d3b84ba60d8bc5e12879e9f764a9a",
+        "fundTreasury": "0x8960a384b7194f56be6e23b6f8db446984bc4e40aa84f4f5990244e19a142b95",
+        "ensSubname": "0x0cc1c0b81734b2627a2b39371e26a21c31556ec5b8f744a2fa5562651eb91c7c",
+        "eac": {
+          "profile": "0x2cff3c3c6353ae2f220cbb147d7e84457c037788d18b697376673fd2970b9e7b",
+          "strategy": "0xf1211060800dfcf50526589bd86a39267bf1a192ebfc6cdf4196742b5a069288"
+        },
+        "erc8004": "0xe09b1497f6f086aba0a7fcf18d2c1790a3a926b6813972371f1f77a28d6a3438",
+        "ensRecords": "0x2d3088a7255843f7d3716e67bd5d7b99e952ecf8b63955e8eba430dbe17d2a46"
+      },
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "4",
+        "consensusTimestamp": "1796547232.803034171",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/4"
+      }
+    },
+    {
+      "at": "2026-12-06T08:55:43.486Z",
+      "type": "spawn",
+      "juror": "juror-5",
+      "ensName": "juror-5.nyaya.eth",
+      "parent": "juror-b.nyaya.eth",
+      "reason": "mutated from juror-b.nyaya.eth",
+      "caseId": null,
+      "mutation": {
+        "from": "pragmatist",
+        "evidenceBudgetTinybar": [
+          "3000000",
+          "3714438"
+        ],
+        "confidenceCeilingBps": [
+          9000,
+          8881
+        ],
+        "toolsDropped": [
+          "get_repo_stars"
+        ],
+        "toolsAdded": [],
+        "overridden": []
+      },
+      "strategy": {
+        "evidenceBudgetTinybar": "3714438",
+        "confidenceCeilingBps": 8881,
+        "preferredTools": [
+          "get_launch_status",
+          "get_flight_status"
+        ],
+        "persona": "pragmatist"
+      },
+      "txs": {
+        "fundMain": "0x4044f9d81aec8b3ccfe8b6e5313ca6dabc6ad62bec0a31c0952c576d0d7284e1",
+        "fundHot": "0xe40f9049fc4dacfefdad7f610a5855a7515f8809ef639cdbcb02b5a6b770d5ea",
+        "registerJuror": "0x19f3449fdc2f69142e56c5e507f71cbaf2cac841d6bc9d30503f74df9fcee97b",
+        "fundTreasury": "0x0706a1e752b627f65e007d55f09559e6e3e443929ebd5474ae7024ee93a78030",
+        "ensSubname": "0xa07ab426acadf82c82ef8ac3e95bf860c9fb4856b8b036eddf06247783e5d99e",
+        "eac": {
+          "profile": "0x5f30f778b998aed76408144a7fe94b028669b49ebe7de8da55b5b1d338760b69",
+          "strategy": "0xff0fb766c0d3164821f3c33823bada3302f7a64c739c5164a7c49e31d1ecb859"
+        },
+        "erc8004": "0x1b88c675b12ebefe6be5ed03c8d4eb02872c9e7f6128021bee5bf31eb74676b6",
+        "ensRecords": "0x971de0308ed8d3dbaad9179da14dab456e2943761b51576dc3903343bc137761"
+      },
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "5",
+        "consensusTimestamp": "1796547341.566940104",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/5"
+      }
+    },
+    {
+      "at": "2026-12-06T08:57:29.959Z",
+      "type": "spawn",
+      "juror": "juror-6",
+      "ensName": "juror-6.nyaya.eth",
+      "parent": "juror-c.nyaya.eth",
+      "reason": "mutated from juror-c.nyaya.eth",
+      "caseId": null,
+      "mutation": {
+        "from": "maverick",
+        "evidenceBudgetTinybar": [
+          "2000000",
+          "2032278"
+        ],
+        "confidenceCeilingBps": [
+          9900,
+          9733
+        ],
+        "toolsDropped": [],
+        "toolsAdded": [
+          "get_repo_stars"
+        ],
+        "overridden": []
+      },
+      "strategy": {
+        "evidenceBudgetTinybar": "2032278",
+        "confidenceCeilingBps": 9733,
+        "preferredTools": [
+          "search_news",
+          "get_repo_activity",
+          "get_launch_pad_history",
+          "get_repo_stars"
+        ],
+        "persona": "maverick"
+      },
+      "txs": {
+        "fundMain": "0x771601eed526b30cfe377964e2696df281469d14599522abfc3d5bfc88a96f82",
+        "fundHot": "0x0aa3e330b0b38be449fd9b5002a6a4b89bde34fdd86be89619078653fcbf52a6",
+        "registerJuror": "0x8c5dcda40db43fc8a460b869aac99496a50a1f7d92cb8be2b40be40f5c0ec294",
+        "fundTreasury": "0xddc93794400196197df3b183296b6a214c48b67ee6b71e2b938f31e2c42abcab",
+        "ensSubname": "0x37e76fdee5589c0deaa8ce22f7bd7ee2494b23ce42cdaa7a16d50b6686d4e7a7",
+        "eac": {
+          "profile": "0x585ce04de958e8ff7239e7a0e05fadf4be6e9792a46e79bb224b9403536f6f04",
+          "strategy": "0x857aa388fefecba6c68bd70a49c935a5b18f4fb2015d91e6bf798666ce113fe0"
+        },
+        "erc8004": "0x2684adf111cba2bc1e4f9fae481ccb6d01f557bd852042e9cb0023df20bc147a",
+        "ensRecords": "0x57693d80562b3fda4667d18af8673f6b9e61520368a6ae6fa5e750833d1a2e11"
+      },
+      "hcs": {
+        "topicId": "0.0.11759456",
+        "sequenceNumber": "6",
+        "consensusTimestamp": "1796547448.066747228",
+        "url": "https://hashscan.io/testnet/topic/0.0.11759456/message/6"
+      }
     }
   ]
 }
