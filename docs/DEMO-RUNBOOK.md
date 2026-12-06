@@ -15,6 +15,14 @@ npm run dev                           # restart so the Court + runner load the n
 ```
 Each step prints tx ids + HashScan/Etherscan links. Paste them into `docs/TESTNET-EVIDENCE.md` (or ask the autopilot to). Then continue with §0 below. Start the fresh case (§3) immediately after: with the default short schedule it settles in ~10 min.
 
+## 0b. Live demo link (required for the ENS prize; ~15 min, needs your logins)
+1. **Postgres:** create a free DB on Neon (neon.tech) and copy the connection string.
+2. **Backend on Render:** Dashboard → New → Blueprint → this repo (`render.yaml`). In the dashboard, set every `sync: false` var from your local `backend/.env` (after `bootstrap.js` has filled the COURT_* / HCS_* ids), plus `DATABASE_URL` = the Neon string. `/health` answers 200 even while the Court is unconfigured, so the health check passes.
+3. **Frontend on Vercel:** New Project → this repo → Root Directory `frontend` (Vite preset; `vercel.json` handles SPA routes). Env: `VITE_API_URL` = the Render URL, optional `VITE_WALLETCONNECT_PROJECT_ID`. Deploy.
+4. Back on Render, set `FRONTEND_ORIGIN` = the Vercel URL (CORS) and redeploy.
+5. **Run only one case runner.** The local backend and Render must not both drive cases with the same operator/Court keys (nonce clashes, double evidence spend). Once Render is live, start the local backend with `RUNNER_ENABLED=false npm run dev`, or stop it. Render's free tier sleeps after ~15 min idle and the runner stops with it, so keep the demo tab open (or hit `/health`) while a case is in flight.
+6. Put the Vercel URL in the README (top) and the submission form.
+
 ## 0. Before you hit record (≈5:30 pm IST)
 1. `cd backend && npm run dev`: check `GET http://localhost:3000/health` reports the runner `running` and the Court `configured`.
 2. `cd frontend && npm run dev`: open http://localhost:5173 (or the deployed link, if hosting is set up).
