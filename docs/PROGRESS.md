@@ -1,15 +1,17 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 10:15 IST
+Updated: 2026-12-06 11:05 IST
 
 ## Next up
-(iteration 62, 10:15 IST Dec 6 — keys STILL EMPTY)
-1. Frontend builder fixing E2E #1 minors in frontend/src/** (fleet/audit on juror cards, nyaya.eth expired notice, curl $QUOTE_ID quoting, home loading/docket, case badge vs outcome, cosmetic). When it reports: build check, fresh reviewer, smoke, commit.
-2. Bloxchain panel on Fleet page reading GET /fleet/governance (shows "not deployed yet" until real txs).
-3. E2E pass #2 after ~5 more features or at P1 end.
-4. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
-5. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E, STATUS.
+(iteration 62, 11:05 IST Dec 6 — keys STILL EMPTY)
+1. E2E pass #2 (fresh tester) → docs/e2e/2026-12-06-1110/. Fix journey blockers.
+2. Reviewer on agent card (0f882fa, committed before review — tiny read-only route).
+3. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
+4. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E, STATUS.
 
 ## Done (task — commit hash — evidence link)
+- P2 A2A-style discovery card /.well-known/agent-card.json (live pricing or real config error) — 0f882fa.
+- Fleet evolution log + Bloxchain governance panels on /jurors — 0752109 (reviewed; Sepolia/Hedera link rule matches backend).
+- E2E #1 frontend fixes (fleet/audit on cards, nyaya.eth expired notice, curl quoting, docket stalled cases, outcome vs badge, opener wording) — 7c1d216, cb4dcd1.
 - E2E pass #1 — docs/e2e/2026-12-06-0930/REPORT.md (4e86653). 3 FAIL journeys all from 200k-block event window → fixed 71df540 (mirror-node full-history reader config/resolverLogs.js; verified case 10 outcome + 3 jurors, skeptic casesJudged 5).
 - GET /fleet/governance (Bloxchain view, re-verifies receipts live) — cb578a7.
 - Runner hardening: staticCall preflight, parked operator steps, ENS relay skips while nyaya.eth expired (live-verified expired) — 1e207a0.
