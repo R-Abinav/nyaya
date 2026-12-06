@@ -1,17 +1,18 @@
 /**
  * GET /court/cases/:id, built from chain first: the NyayaResolver `cases(id)` struct plus every event whose first
  * indexed topic is this caseId (CaseOpened, Committed, Revealed, OutcomeSubmitted, JurorSettled, Skimmed,
- * CaseSettled, CaseCancelled, SpentWithoutCommitting), fetched in ONE eth_getLogs call.
+ * CaseSettled, CaseCancelled, SpentWithoutCommitting), from the full event history on the mirror node
+ * (config/resolverLogs.js) — no eth_getLogs range cap, so cases of any age show their events.
  * The Court DB row adds only what the chain does not hold: the x402 payment, and the runner's per-juror notes
  * (evidence calls, which LLM answered, declines) under CourtCase.steps.jurors[<address lowercased>].
  */
 const { ethers } = require('ethers');
 const env = require('../../config/env');
 const prisma = require('../../db');
-const { getResolverContract, getProvider } = require('../../config/contracts');
+const { getResolverContract } = require('../../config/contracts');
+const { allResolverEvents } = require('../../config/resolverLogs');
 const { getAllJurorIds, getJuror } = require('../../config/jurors');
 
-const CASE_LOOKBACK_BLOCKS = 200_000; // same Hashio eth_getLogs range bound as config/contracts.js
 const RULING = ['none', 'no', 'yes'];
 const RESULT = ['correct', 'incorrect', 'unrevealed', 'no_commitment', 'cancelled'];
 const OUTCOME_LABEL = 'operator-reported via public resolution script';
@@ -44,32 +45,12 @@ function parseQuestionParams(question) {
   }
 }
 
-/**
- * All events for one case in one eth_getLogs call. With a known open block (Court cases store it) the window
- * starts there; otherwise it is the most recent CASE_LOOKBACK_BLOCKS (Hashio caps the range), so a case opened
- * outside that window by someone else shows its struct state but no events.
- */
-async function caseEvents(resolver, provider, caseId, openBlock) {
-  const latest = await provider.getBlockNumber();
-  const fromBlock = openBlock ? Number(openBlock) : Math.max(0, latest - CASE_LOOKBACK_BLOCKS);
-  const toBlock = Math.min(latest, fromBlock + CASE_LOOKBACK_BLOCKS);
-  const logs = await provider.getLogs({
-    address: resolver.target,
-    fromBlock,
-    toBlock,
-    topics: [null, ethers.zeroPadValue(ethers.toBeHex(BigInt(caseId)), 32)],
-  });
-  const events = [];
-  for (const log of logs) {
-    let parsed = null;
-    try {
-      parsed = resolver.interface.parseLog(log);
-    } catch {
-      parsed = null;
-    }
-    if (parsed) events.push({ name: parsed.name, args: parsed.args, txHash: log.transactionHash, blockNumber: log.blockNumber });
-  }
-  return events;
+/** Every resolver event whose `caseId` arg is this case, oldest first (full history, mirror node). */
+async function caseEvents(caseId) {
+  const all = await allResolverEvents();
+  return all
+    .filter(e => e.args.caseId !== undefined && BigInt(e.args.caseId) === BigInt(caseId))
+    .map(e => ({ name: e.eventName, args: e.args, txHash: e.transactionHash, blockNumber: e.blockNumber }));
 }
 
 function deriveStatus({ struct, revealed, committed, dbStatus, hasEvidence }) {
@@ -86,7 +67,6 @@ function deriveStatus({ struct, revealed, committed, dbStatus, hasEvidence }) {
 async function getCaseStatus(caseIdInput, options = {}) {
   const caseId = BigInt(caseIdInput);
   const resolver = getResolverContract();
-  const provider = getProvider();
   const count = await resolver.caseCount();
   if (caseId <= 0n || caseId > count) return null;
 
@@ -94,7 +74,7 @@ async function getCaseStatus(caseIdInput, options = {}) {
     resolver.cases(caseId),
     prisma.courtCase.findUnique({ where: { caseId: caseId.toString() } }),
   ]);
-  const events = await caseEvents(resolver, provider, caseId, (row && row.steps && row.steps.openBlock) || options.openBlock);
+  const events = await caseEvents(caseId);
   const evidenceRows = await prisma.courtLedgerEntry.findMany({
     where: { caseId: caseId.toString(), type: 'cost', kind: 'evidence' },
     orderBy: { sequenceNumber: 'asc' },

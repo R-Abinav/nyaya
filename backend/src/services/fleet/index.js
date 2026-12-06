@@ -9,8 +9,8 @@
  *   - retire: an ACTIVE juror with at least FLEET_MIN_GRADED graded cases (default 3; falls back to
  *     FLEET_MIN_CASES) whose return over its last FLEET_MIN_GRADED graded cases is below FLEET_RETIRE_RETURN_BPS
  *     (default -2000 = -20%). Return = sum(net) / sum(capital) from the resolver's JurorSettled events for those
- *     cases (capital = stake + x402 spend, the resolver's own definition). If those events are outside the RPC's
- *     eth_getLogs window, the resolver's cumulative returnBps is used instead and the decision says so.
+ *     cases (capital = stake + x402 spend, the resolver's own definition), read from the full mirror-node history.
+ *     If an event is missing, the resolver's cumulative returnBps is used instead and the decision says so.
  *   - promote: a PROBATION juror with at least FLEET_PROBATION_CASES graded cases (default 3) becomes active.
  *     Its ATS share token is NOT issued automatically (the ATS script is a separate operator step); the decision
  *     records that.
@@ -27,7 +27,7 @@ const crypto = require('crypto');
 const { ethers } = require('ethers');
 const env = require('../../config/env');
 const { PERSONAS } = require('../../config/jurors');
-const { getResolverContract, getShareMarketContract, getTreasuryContract, getProvider, requireContractAddress } = require('../../config/contracts');
+const { getResolverContract, getShareMarketContract, getTreasuryContract, requireContractAddress } = require('../../config/contracts');
 const { FleetNotConfiguredError, settings: baseSettings, value: envValue, requireEnv } = require('./config');
 const hedera = require('./hedera');
 const ens = require('./ens');
@@ -45,7 +45,6 @@ const KNOWN_TOOLS = [
   'search_news', 'get_launch_status', 'get_launch_pad_history', 'get_flight_status',
   'get_weather', 'get_repo_stars', 'get_repo_activity',
 ];
-const SETTLEMENT_LOOKBACK_BLOCKS = 200_000; // same bound as config/contracts.js event reads
 const noop = () => {};
 
 function settings() {
@@ -711,12 +710,11 @@ async function windowReturn(address, caseIds, record) {
   const fallback = reason => ({ returnBps: record.cumulativeReturnBps, metric: 'cumulativeReturnBps', note: reason, caseIds });
   if (!caseIds.length) return fallback('no graded cases');
   try {
-    const resolver = getResolverContract();
-    const latest = await getProvider().getBlockNumber();
-    const logs = await resolver.queryFilter(resolver.filters.JurorSettled(null, address), Math.max(0, latest - SETTLEMENT_LOOKBACK_BLOCKS), latest);
+    const { queryResolverEvents } = require('../../config/resolverLogs');
+    const logs = await queryResolverEvents('JurorSettled', { juror: address }); // full history, mirror node
     const byCase = new Map(logs.map(l => [Number(l.args.caseId), l.args]));
     const missing = caseIds.filter(id => !byCase.has(id));
-    if (missing.length) return fallback(`JurorSettled for case(s) ${missing.join(', ')} is outside the last ${SETTLEMENT_LOOKBACK_BLOCKS} blocks; used the resolver's cumulative returnBps`);
+    if (missing.length) return fallback(`JurorSettled for case(s) ${missing.join(', ')} has no JurorSettled event on the mirror node; used the resolver's cumulative returnBps`);
     let net = 0n;
     let capital = 0n;
     for (const id of caseIds) {

@@ -82,25 +82,18 @@ function getTreasuryContract() {
   return new ethers.Contract(address, abi, getProvider());
 }
 
-// A case's caseType is event-only: NyayaResolver.sol's Case struct never stores it (confirmed by reading
-// the struct directly), it's only emitted once in CaseOpened. So reading it back means querying that
-// event, not calling a getter. Bounded to a lookback window well under Hashio's ~7-day eth_getLogs range
-// limit (packages/contracts/.claude/rules/contracts.md) — every case this project opens is short-lived,
-// so a case older than this window is not one any caller should still be asking about.
-const CASE_TYPE_LOOKBACK_BLOCKS = 200_000;
+// A case's caseType is event-only: NyayaResolver.sol's Case struct never stores it, it's only emitted once in
+// CaseOpened. Read from the full event history on the mirror node (config/resolverLogs.js), not a bounded
+// eth_getLogs window, so cases of any age resolve.
 
 /** The real caseType a case was opened with, read from its CaseOpened event — never left to a default. */
 async function getCaseType(caseId) {
-  const resolver = getResolverContract();
-  const provider = getProvider();
-  const latestBlock = await provider.getBlockNumber();
-  const fromBlock = Math.max(0, latestBlock - CASE_TYPE_LOOKBACK_BLOCKS);
-  const logs = await resolver.queryFilter(resolver.filters.CaseOpened(caseId), fromBlock, latestBlock);
+  const { queryResolverEvents } = require('./resolverLogs'); // lazy: resolverLogs requires this module
+  const logs = await queryResolverEvents('CaseOpened', { caseId: BigInt(caseId) }, { refreshIfEmpty: true });
   if (logs.length === 0) {
     throw new Error(
-      `No CaseOpened event found for case ${caseId} in the last ${CASE_TYPE_LOOKBACK_BLOCKS} blocks on ` +
-      `NyayaResolver at ${resolver.target}. This endpoint requires a real, already-opened case id — open one ` +
-      `with "npm run resolver:open-case" in packages/contracts first.`,
+      `No CaseOpened event found for case ${caseId} on NyayaResolver ${requireContractAddress('NyayaResolver')} ` +
+      `(full history via the mirror node). This endpoint requires a real, already-opened case id.`,
     );
   }
   return logs[0].args.caseType;
@@ -128,9 +121,11 @@ function getAtsTokenContract(tokenAddress) {
   return new ethers.Contract(tokenAddress, abi, getProvider());
 }
 
-// Same bound and rationale as getCaseType's CASE_TYPE_LOOKBACK_BLOCKS: comfortably under Hashio's ~7-day
-// eth_getLogs range limit, generous for this project's whole real testnet history so far.
-const SETTLEMENT_LOOKBACK_BLOCKS = 200_000;
+/** Every JurorSettled event for one juror, full history (mirror node), oldest first. */
+async function jurorSettledEvents(jurorAddress) {
+  const { queryResolverEvents } = require('./resolverLogs');
+  return queryResolverEvents('JurorSettled', { juror: jurorAddress });
+}
 
 /**
  * Real settlement history + cumulative return-on-capital for one juror, read live off the Hedera
@@ -140,10 +135,7 @@ const SETTLEMENT_LOOKBACK_BLOCKS = 200_000;
  */
 async function getJurorOnChainStats(jurorAddress) {
   const resolver = getResolverContract();
-  const provider = getProvider();
-  const latestBlock = await provider.getBlockNumber();
-  const fromBlock = Math.max(0, latestBlock - SETTLEMENT_LOOKBACK_BLOCKS);
-  const logs = await resolver.queryFilter(resolver.filters.JurorSettled(null, jurorAddress), fromBlock, latestBlock);
+  const logs = await jurorSettledEvents(jurorAddress);
   const caseIds = logs.map(log => log.args.caseId);
   const cumulativeReturnBps = await resolver.returnBps(jurorAddress);
   return {
@@ -163,9 +155,7 @@ async function getJurorOnChainStats(jurorAddress) {
 async function getJurorReturnHistory(jurorAddress) {
   const resolver = getResolverContract();
   const provider = getProvider();
-  const latestBlock = await provider.getBlockNumber();
-  const fromBlock = Math.max(0, latestBlock - SETTLEMENT_LOOKBACK_BLOCKS);
-  const logs = await resolver.queryFilter(resolver.filters.JurorSettled(null, jurorAddress), fromBlock, latestBlock);
+  const logs = await jurorSettledEvents(jurorAddress);
   const sorted = [...logs].sort((a, b) => a.blockNumber - b.blockNumber);
   const points = [];
   for (const log of sorted) {

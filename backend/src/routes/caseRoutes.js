@@ -1,9 +1,9 @@
 const express = require('express');
-const { getResolverContract, getProvider } = require('../config/contracts');
+const { getResolverContract } = require('../config/contracts');
 const { getAllJurorIds, getJuror } = require('../config/jurors');
+const { queryResolverEvents } = require('../config/resolverLogs');
 const router = express.Router();
 
-const CASE_LOOKBACK_BLOCKS = 200_000; // same Hashio-range rationale as contracts.js's other lookbacks
 
 /**
  * Real per-juror commit/reveal tx hashes, plus outcome-submission and settlement tx hashes, for one case.
@@ -11,36 +11,30 @@ const CASE_LOOKBACK_BLOCKS = 200_000; // same Hashio-range rationale as contract
  * the three known jurors are checked (the resolver's own `participants` array is internal, no public
  * getter), which is exactly every juror this project has, so nothing is missed.
  */
-async function getCaseTxHashes(resolver, provider, caseId) {
-  const latestBlock = await provider.getBlockNumber();
-  const fromBlock = Math.max(0, latestBlock - CASE_LOOKBACK_BLOCKS);
-
-  const jurors = await Promise.all(
-    getAllJurorIds().map(async jurorId => {
-      const juror = getJuror(jurorId);
-      const [committedLogs, revealedLogs] = await Promise.all([
-        resolver.queryFilter(resolver.filters.Committed(caseId, juror.address), fromBlock, latestBlock),
-        resolver.queryFilter(resolver.filters.Revealed(caseId, juror.address), fromBlock, latestBlock),
-      ]);
-      if (committedLogs.length === 0) return null; // never participated in this case
-      return {
-        jurorId: juror.id,
-        jurorName: juror.name,
-        address: juror.address,
-        commitTx: committedLogs[0].transactionHash,
-        revealTx: revealedLogs[0]?.transactionHash ?? null,
-        ruling: revealedLogs[0] ? Number(revealedLogs[0].args.ruling) : null,
-      };
-    }),
-  );
-
-  const [outcomeLogs, settledLogs] = await Promise.all([
-    resolver.queryFilter(resolver.filters.OutcomeSubmitted(caseId), fromBlock, latestBlock),
-    resolver.queryFilter(resolver.filters.CaseSettled(caseId), fromBlock, latestBlock),
+async function getCaseTxHashes(caseId) {
+  const id = BigInt(caseId);
+  const [committed, revealed, outcomeLogs, settledLogs] = await Promise.all([
+    queryResolverEvents('Committed', { caseId: id }),
+    queryResolverEvents('Revealed', { caseId: id }),
+    queryResolverEvents('OutcomeSubmitted', { caseId: id }),
+    queryResolverEvents('CaseSettled', { caseId: id }),
   ]);
-
+  const known = getAllJurorIds().map(getJuror);
+  const jurors = committed.map(c => {
+    const addr = c.args.juror;
+    const juror = known.find(j => j.address && j.address.toLowerCase() === addr.toLowerCase());
+    const rev = revealed.find(r => r.args.juror.toLowerCase() === addr.toLowerCase());
+    return {
+      jurorId: juror ? juror.id : null,
+      jurorName: juror ? juror.name : null,
+      address: addr,
+      commitTx: c.transactionHash,
+      revealTx: rev ? rev.transactionHash : null,
+      ruling: rev ? Number(rev.args.ruling) : null,
+    };
+  });
   return {
-    jurors: jurors.filter(Boolean),
+    jurors,
     submitOutcomeTx: outcomeLogs[0]?.transactionHash ?? null,
     settleTx: settledLogs[0]?.transactionHash ?? null,
   };
@@ -54,7 +48,6 @@ async function getCaseTxHashes(resolver, provider, caseId) {
 router.get('/', async (req, res) => {
   try {
     const resolver = getResolverContract();
-    const provider = getProvider();
     
     // Fetch all CaseOpened events to get the questions and types
     // Since Hashio has a limit, we might need to just fetch recent blocks.
@@ -66,11 +59,8 @@ router.get('/', async (req, res) => {
       return res.json([]);
     }
 
-    // We can fetch CaseOpened events for the questions
-    const latestBlock = await provider.getBlockNumber();
-    // Using a safe lookback window (e.g. 200,000 blocks as in contracts.js)
-    const fromBlock = Math.max(0, latestBlock - 200000);
-    const openedEvents = await resolver.queryFilter(resolver.filters.CaseOpened(), fromBlock, latestBlock);
+    // Questions + case types are event-only: full CaseOpened history from the mirror node.
+    const openedEvents = await queryResolverEvents('CaseOpened');
     
     const eventMap = new Map();
     for (const event of openedEvents) {
@@ -121,7 +111,6 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const resolver = getResolverContract();
-    const provider = getProvider();
     const caseId = Number(req.params.id);
     
     const countBN = await resolver.caseCount();
@@ -131,9 +120,7 @@ router.get('/:id', async (req, res) => {
 
     const caseData = await resolver.cases(caseId);
     
-    const latestBlock = await provider.getBlockNumber();
-    const fromBlock = Math.max(0, latestBlock - 200000);
-    const openedEvents = await resolver.queryFilter(resolver.filters.CaseOpened(caseId), fromBlock, latestBlock);
+    const openedEvents = await queryResolverEvents('CaseOpened', { caseId: BigInt(caseId) }, { refreshIfEmpty: true });
     const openedEvent = openedEvents.length > 0 ? openedEvents[0].args : null;
     
     const question = openedEvent ? openedEvent.question : `Case #${caseId}`;
@@ -147,7 +134,7 @@ router.get('/:id', async (req, res) => {
       status = 'active';
     }
 
-    const txHashes = await getCaseTxHashes(resolver, provider, caseId);
+    const txHashes = await getCaseTxHashes(caseId);
 
     res.json({
       id: caseId.toString(),
