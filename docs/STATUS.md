@@ -1,5 +1,5 @@
 # Nyaya — status for Abinav
-Updated: 2026-12-06 09:20 IST (iteration 62)
+Updated: 2026-12-06 10:15 IST (iteration 62)
 
 ## ⚠️ Blocking: backend/.env still has no keys (re-checked 08:45 IST Dec 6)
 Empty: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
@@ -20,7 +20,8 @@ Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + S
 - **Bloxchain P1-2 scripts committed** (8b3ad76): `npm run blox:deploy | blox:policy | blox:allowed | blox:rejected` in packages/contracts. Official Sepolia addresses come from the package catalog. Evidence is only written after a second public RPC confirms the receipts. Waiting on keys.
 - Found and deleted an untracked `deployments/bloxchain-sepolia.json` whose tx hashes **don't exist on Sepolia**, probably from a local-fork test. The scripts now refuse localhost/fork RPCs.
 - **Demo runbook drafted:** `docs/DEMO-RUNBOOK.md` (clip order, fresh-case command, prizes, checklist). Case IDs get filled in once keys land.
-- Runner + fleet backend: in second review now, then commit. Then full E2E pass #1.
+- **Runner + fleet committed** (a80a065, 05134a0) after two fresh reviews; runner hardened (1e207a0).
+- **E2E pass #1 done:** [docs/e2e/2026-12-06-0930/REPORT.md](e2e/2026-12-06-0930/REPORT.md). Three journeys failed because old cases and juror stats were invisible (200k-block event window). Fixed in 71df540: full history from the mirror node. Frontend minors are being fixed now.
 
 ## HUMAN NEEDED, in order
 1. Fill `backend/.env`: `OPERATOR_PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `NEWSDATA_API_KEY`.
@@ -31,7 +32,7 @@ Renew it in the ENS Sepolia app if you can. Otherwise, once the operator key + S
 6. Outside payer for "Most Profitable Agent": another person/team runs `node backend/scripts/hire-nyaya.js`.
 
 ## Latest E2E report
-- none yet (pass #1 after the backend commit)
+- [Pass #1, 09:30 IST](e2e/2026-12-06-0930/REPORT.md): 3 PASS, 2 PARTIAL (blocked by keys), 3 FAIL (fixed in 71df540)
 
 ## Risks
 - Keys arriving late compress all on-chain evidence (Court account, outside payer, settled case, ENS fleet change, Bloxchain allowed/rejected) into the hours before the 5 pm freeze.

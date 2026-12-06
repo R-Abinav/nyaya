@@ -1,15 +1,17 @@
 STATUS: IN PROGRESS
-Updated: 2026-12-06 09:40 IST
+Updated: 2026-12-06 10:15 IST
 
 ## Next up
-(iteration 62, 09:40 IST Dec 6 — keys STILL EMPTY)
-1. E2E pass #1 running (fresh e2e-tester) → docs/e2e/2026-12-06-0930/REPORT.md. Fix every journey-blocking bug it finds (frontend/** and backend routes), smoke-check, commit.
-2. Fleet UI honesty: old jurors show `active` in /fleet though their keys are unavailable. Audit already knows (keys missing). Consider surfacing audit's "keys unavailable" on cards without faking a retirement (retire needs operator key for ENS/HCS).
-3. Bloxchain on Fleet page: UI reads deployments/bloxchain-sepolia.json via backend once real evidence exists; show "not deployed yet" otherwise.
+(iteration 62, 10:15 IST Dec 6 — keys STILL EMPTY)
+1. Frontend builder fixing E2E #1 minors in frontend/src/** (fleet/audit on juror cards, nyaya.eth expired notice, curl $QUOTE_ID quoting, home loading/docket, case badge vs outcome, cosmetic). When it reports: build check, fresh reviewer, smoke, commit.
+2. Bloxchain panel on Fleet page reading GET /fleet/governance (shows "not deployed yet" until real txs).
+3. E2E pass #2 after ~5 more features or at P1 end.
 4. When keys land: §6b order — Court account + HCS topics → ens-recover → fleet retire/spawn → first real case → Bloxchain (cut at 3 pm if not working).
 5. Before 5 pm: fill DEMO-RUNBOOK case IDs, final E2E, STATUS.
 
 ## Done (task — commit hash — evidence link)
+- E2E pass #1 — docs/e2e/2026-12-06-0930/REPORT.md (4e86653). 3 FAIL journeys all from 200k-block event window → fixed 71df540 (mirror-node full-history reader config/resolverLogs.js; verified case 10 outcome + 3 jurors, skeptic casesJudged 5).
+- GET /fleet/governance (Bloxchain view, re-verifies receipts live) — cb578a7.
 - Runner hardening: staticCall preflight, parked operator steps, ENS relay skips while nyaya.eth expired (live-verified expired) — 1e207a0.
 - P0-5 automatic runner (scan/investigate/commit/reveal/check/settle/relay; trail sealed until commit deadline; LL2 abbrev fix; relay preflight) — a80a065. Reviewed twice (fresh). Testnet case run pending keys.
 - P1-1 fleet manager (audit/retire/spawn/ens-recover/evaluate CLI + read-only /fleet API; fleet.json identities) — 05134a0. Writes pending keys.
@@ -31,6 +33,7 @@ Updated: 2026-12-06 09:40 IST
 - (see Next up)
 
 ## Decisions (decision — why)
+- Resolver events read from the mirror node contract-logs API (full history, incremental cache) instead of eth_getLogs — Hashio caps ranges at ~7 days; runner/chain.js keeps its own chunked scanner (it only needs new blocks).
 - Deleted untracked packages/contracts/deployments/bloxchain-sepolia.json (08:50 IST): its deployTx/guardBatchTx return null receipts on Sepolia and the account has no code — not real chain data (likely a local-fork test run). Never commit it; the scripts regenerate it from real receipts.
 - nyaya.eth expired on Sepolia → first Sepolia action once keys land is ens-recover (renew/re-register parent, then juror subnames with fresh expiry); Bloxchain + fleet scripts check parent expiry on-chain and refuse to run while expired — found by builder-bloxchain reading ETHRegistry 0xbdc8…f0e2.
 - Local Postgres via Homebrew postgresql@14 instead of Docker — Docker daemon not running; brew service already installed.
